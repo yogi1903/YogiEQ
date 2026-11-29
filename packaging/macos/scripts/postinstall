@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+# An offline volume picks up its daemon and plug-in at its next boot.
+[ "$3" = / ] || exit 0
+/bin/launchctl bootout system/app.yogieq.transport 2>/dev/null || true
+/bin/launchctl bootstrap system /Library/LaunchDaemons/app.yogieq.transport.plist
+if ! /bin/launchctl kickstart -k system/com.apple.audio.coreaudiod; then
+    echo "Restart macOS to load the YogiEQ audio driver." >&2
+fi
+

@@ -1,0 +1,10 @@
+{
+  "version": 4,
+  "configurePresets": [
+    {"name": "desktop", "generator":"Ninja", "binaryDir":"${sourceDir}/build/desktop", "cacheVariables":{"CMAKE_BUILD_TYPE":"RelWithDebInfo","BUILD_TESTING":"ON"}},
+    {"name": "core", "inherits":"desktop", "binaryDir":"${sourceDir}/build/core", "cacheVariables":{"YOGIEQ_DESKTOP":"OFF","CMAKE_BUILD_TYPE":"Debug"}}
+  ],
+  "buildPresets":[{"name":"desktop","configurePreset":"desktop"},{"name":"core","configurePreset":"core"}],
+  "testPresets":[{"name":"desktop","configurePreset":"desktop","output":{"outputOnFailure":true}},{"name":"core","configurePreset":"core","output":{"outputOnFailure":true}}]
+}
+

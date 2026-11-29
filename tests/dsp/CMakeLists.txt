@@ -1,0 +1,6 @@
+foreach(unit IN ITEMS engine convolution resampler)
+    add_executable(eq_${unit}_test ${unit}_test.cpp)
+    target_link_libraries(eq_${unit}_test PRIVATE eq_dsp)
+    target_include_directories(eq_${unit}_test PRIVATE ${PROJECT_SOURCE_DIR}/libs/dsp/src)
+    add_test(NAME dsp_${unit} COMMAND eq_${unit}_test)
+endforeach()
