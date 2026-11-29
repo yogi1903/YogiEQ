@@ -38,6 +38,33 @@ static void require(bool ok, const char* detail) {
     }
 }
 int main() {
+    {
+        Processor analyzer;
+        eq::io::Format fmt{48000, 64, 64, true};
+        auto state = studio::defaults();
+        state["volumeDb"] = -6.;
+        analyzer.setState(state, {});
+        require(Processor::prepare(&analyzer, fmt, fmt, 4096), "prepare spectral display");
+        std::vector<double> input(8192), output(8192);
+        for (size_t i = 0; i < 4096; ++i) {
+            input[2 * i] = std::sin(2 * 3.141592653589793 * 96 * i / 4096);
+            input[2 * i + 1] = -input[2 * i];
+        }
+        eq::io::AudioBlock block{input.data(), output.data(), 4096, fmt, fmt, 4096, true, true};
+        onAudioThread = true;
+        Processor::render(&analyzer, block);
+        onAudioThread = false;
+        auto bins = analyzer.telemetry()["spectrumDb"].toList();
+        require(bins.size() == 64, "64 log-frequency bins");
+        auto it = std::max_element(bins.begin(), bins.end(),
+                                   [](auto a, auto b) { return a.toDouble() < b.toDouble(); });
+        auto hz = 20 * std::pow(1000., (it - bins.begin()) / 63.);
+        require(hz > 1050 && hz < 1200 && std::abs(it->toDouble() + 6) < .05,
+                "meter frequency and level for anti-phase stereo");
+        state["spectrumEnabled"] = false;
+        analyzer.setState(state, {});
+        require(analyzer.telemetry()["spectrumDb"].toList().isEmpty(), "disabled spectral display");
+    }
     std::set<eq::Quality> qualityChoices;
     for (const auto* name : {"Low delay", "Reconstruction", "HQ", "Performance", "Ultra"})
         qualityChoices.insert(studio::quality(name));

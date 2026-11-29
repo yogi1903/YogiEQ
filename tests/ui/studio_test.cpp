@@ -16,6 +16,8 @@ int main(int argc, char** argv) {
     QTemporaryDir tmp;
     qputenv("YOGIEQ_DATA_DIR", tmp.path().toUtf8());
     Studio s(false);
+    CHECK(s.state().value("target") == "None");
+    CHECK(s.response(64,6).isEmpty());
     auto bands = [&] { return s.state().value("bands").toList(); };
     auto set = [&](QString key, QVariant value) {
         s.command("set", QVariantMap{{"key", key}, {"value", value}});

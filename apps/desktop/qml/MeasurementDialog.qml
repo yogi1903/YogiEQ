@@ -11,335 +11,438 @@ Popup {
     property string calibration: ""
     property string kind: "Headphone"
     property string rig: "B&K 5128"
-    property string smooth: "Auto"
+    property string smooth: "On"
     property int normalization: 1000
+    property Item searchAnchor: null
+    property bool advanced: false
+    readonly property bool importing: tab === "Import file"
+    readonly property bool editing: tab === "Attached measurement"
+    readonly property bool formVisible: importing || editing
+    readonly property var rigs: ["B&K 5128", "GRAS 43AG-7", "GRAS 43AG-4", "B&K 4128",
+                                 "Clone KB50xx + 711", "Clone KB006x + 711", "IEC 711",
+                                 "HMS II.3", "Don't compensate"]
     signal chooseCalibration
     signal chooseFile
-    width: Math.min(590, parent.width - 30)
-    height: Math.min(495, parent.height - 60)
-    x: (parent.width - width) / 2
-    y: (parent.height - height) / 2
-    modal: true
+
+    parent: Overlay.overlay
+    width: Math.min(tab === "Sources" ? 460 : formVisible ? 384 : 408, parent && parent.width > 16 ? parent.width - 16 : 384)
+    height: Math.min(parent && parent.height > 16 ? parent.height - 16 : 510, desiredHeight)
+    readonly property real desiredHeight: formVisible
+        ? topPadding + bottomPadding + header.implicitHeight + formBody.implicitHeight + formFooter.implicitHeight + content.spacing * 2
+        : tab === "Sources" ? 394 : 330
+    readonly property bool anchoredSearch: tab === "Search" && !!searchAnchor && !!parent
+    readonly property point anchorBottom: anchoredSearch ? searchAnchor.mapToItem(parent, 0, searchAnchor.height) : Qt.point(0, 0)
+    readonly property point anchorTop: anchoredSearch ? searchAnchor.mapToItem(parent, 0, 0) : Qt.point(0, 0)
+    x: !parent ? 0 : anchoredSearch ? Math.max(8, Math.min(parent.width - width - 8, anchorTop.x)) : (parent.width - width) / 2
+    y: !parent ? 0 : !anchoredSearch ? (parent.height - height) / 2
+        : anchorBottom.y + height + 12 <= parent.height ? anchorBottom.y + 5
+        : Math.max(8, Math.min(parent.height - height - 8, anchorTop.y - height - 5))
+    topPadding: 13
+    leftPadding: 17
+    rightPadding: 17
+    bottomPadding: 14
+    modal: !anchoredSearch
+    closePolicy: Popup.CloseOnEscape | (anchoredSearch ? Popup.CloseOnPressOutside : Popup.NoAutoClose)
     focus: true
-    padding: 20
     background: Rectangle {
-        color: StudioTheme.surface
-        radius: 8
-        border.color: StudioTheme.line
+        radius: dlg.anchoredSearch ? 10 : 15
+        border.color: "#292e37"
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#1d2530" }
+            GradientStop { position: 1; color: "#151a24" }
+        }
     }
-    Overlay.modal: Rectangle {
-        color: "#88070809"
+    Overlay.modal: Rectangle { color: "#8505090d" }
+
+    component FormCaption: PanelKit.Caption {
+        font.pixelSize: 9
+        font.letterSpacing: 0.65
     }
-    function show(name) {
-        tab = name || "Search";
-        if (tab === "Sources")
+    component Detail: PanelKit.TextLabel {
+        color: "#a7afbc"
+        font.pixelSize: 12
+    }
+    component QuietAction: AbstractButton {
+        id: action
+        hoverEnabled: true
+        implicitHeight: 25
+        implicitWidth: label.implicitWidth + 8
+        Accessible.name: text
+        background: Rectangle {
+            radius: 4
+            color: action.hovered ? "#252d38" : "transparent"
+            border.color: action.visualFocus ? "#d8b547" : "transparent"
+        }
+        contentItem: Text {
+            id: label
+            text: action.text
+            font.pixelSize: 11
+            color: action.hovered ? "#e1e6ec" : "#a6adba"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    function fileName(path) {
+        const plain = String(path).split(/[\\/]/).pop();
+        try { return decodeURIComponent(plain); } catch (e) { return plain; }
+    }
+    function show(name, anchorItem) {
+        const next = name || "Search";
+        if (anchorItem !== undefined)
+            searchAnchor = anchorItem;
+        else if (!opened)
+            searchAnchor = null;
+        if (next === "Sources") {
             sourceEditor.text = s.sourcesJson || "[]";
+            sourceError.text = "";
+        }
+        if (next === "Import file" && tab !== next) {
+            url = "";
+            calibration = "";
+            kind = "Headphone";
+            rig = "B&K 5128";
+            smooth = "On";
+            normalization = 1000;
+        }
+        advanced = false;
+        tab = next;
         open();
+        if (next === "Search")
+            Qt.callLater(function() { if (dlg.visible && dlg.tab === "Search") query.forceActiveFocus(); });
     }
     function selectedFile(value) {
+        if (!importing)
+            show("Import file");
         url = String(value);
-        tab = "Import file";
+        if (!opened)
+            open();
     }
     function editAttached() {
-        var m = s.measurement || {};
+        const m = s.measurement || {};
         calibration = m.calibrationPath || "";
-        kind = (String(m.form || '').toLowerCase().indexOf('in-ear') >= 0 || String(m.form || '').toUpperCase() === 'IEM') ? 'IEM' : 'Headphone';
-        rig = m.rig || "Don't compensate";
+        kind = /in-ear|iem/i.test(m.form || "") ? "IEM" : "Headphone";
+        rig = m.compensate === false || !m.rig || /compensat/i.test(m.rig) ? "Don't compensate" : m.rig;
         normalization = Number(m.normalizeHz || 1000);
-        smooth = !m.smoothingKnown && !m.smoothingOctaves ? "Auto" : m.smoothingOctaves > 0 ? "On" : "Off";
-        tab = "Attached measurement";
-        open();
+        smooth = m.smoothingOctaves !== undefined ? (Number(m.smoothingOctaves) > 0 ? "On" : "Off") : "Auto";
+        show("Attached measurement");
     }
+    function acceptMeasurement() {
+        if ((!editing && !url) || s.locked)
+            return;
+        const options = {type: kind, rig: rig, smoothing: smooth, normalization: normalization};
+        if (importing)
+            options.url = url;
+        if (calibration && rig !== "Don't compensate")
+            options.calibrationPath = calibration;
+        else
+            options.useBuiltInCalibration = true;
+        host.act(editing ? "prepareMeasurement" : "importMeasurement", options);
+        close();
+    }
+    function chooseResult(index) {
+        if (index >= 0 && index < results.count && !s.locked) {
+            host.act("selectMeasurement", index);
+            close();
+        }
+    }
+    onClosed: token.clear()
+
     contentItem: ColumnLayout {
-        spacing: 11
+        id: content
+        spacing: 9
         RowLayout {
+            id: header
             Layout.fillWidth: true
-            Text {
-                text: "Measurements"
-                color: StudioTheme.text
-                font.pixelSize: 22
+            spacing: 4
+            PanelKit.TextLabel {
+                Layout.fillWidth: true
+                text: dlg.importing ? "Import measurement" : dlg.editing ? "Measurement options"
+                    : dlg.tab === "Sources" ? "Measurement sources" : "Search measurements"
+                color: "#e9edf3"
+                font.pixelSize: 14
                 font.weight: Font.DemiBold
             }
-            Item {
-                Layout.fillWidth: true
-            }
-            Tool {
-                glyph: "close"
-                quiet: true
-                hint: "Close measurements"
+            AbstractButton {
+                id: dismiss
+                implicitWidth: 23
+                implicitHeight: 22
+                hoverEnabled: true
+                Accessible.name: "Close"
                 onClicked: dlg.close()
+                background: Rectangle {
+                    color: dismiss.hovered ? "#2a3039" : "transparent"
+                    border.color: dismiss.visualFocus ? "#ddbe5c" : "transparent"
+                    radius: width / 2
+                }
+                contentItem: Item {
+                    Glyph { anchors.centerIn: parent; width: 10; height: 10; symbol: "close"; ink: "#96a1ac" }
+                }
+            }
+        }
+
+        ScrollView {
+            id: formScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: dlg.formVisible
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: formBody.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ColumnLayout {
+                id: formBody
+                width: formScroll.availableWidth
+                spacing: 9
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+                    PanelKit.Button {
+                        visible: dlg.importing
+                        text: "Choose file…"
+                        onClicked: dlg.chooseFile()
+                    }
+                    Detail {
+                        Layout.fillWidth: true
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideMiddle
+                        text: dlg.editing ? dlg.s.measurementName || "Measurement"
+                            : dlg.url ? dlg.fileName(dlg.url) : "No file chosen"
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    FormCaption { text: "Type" }
+                    PanelKit.Segments {
+                        Layout.fillWidth: true
+                        choices: ["Headphone", "IEM"]
+                        value: dlg.kind
+                        onChosen: function(value) { dlg.kind = value; }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    FormCaption { text: "Measured on" }
+                    PanelKit.Choice {
+                        Layout.fillWidth: true
+                        Accessible.name: "Measurement rig"
+                        model: dlg.rigs.indexOf(dlg.rig) >= 0 ? dlg.rigs : dlg.rigs.concat([dlg.rig])
+                        currentIndex: model.indexOf(dlg.rig)
+                        onActivated: dlg.rig = currentText
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    FormCaption { text: "Apply smoothing (recommended)" }
+                    PanelKit.Segments {
+                        Layout.fillWidth: true
+                        choices: ["Yes", "No"]
+                        value: dlg.smooth === "On" ? "Yes" : dlg.smooth === "Off" ? "No" : ""
+                        onChosen: function(value) { dlg.smooth = value === "Yes" ? "On" : "Off"; }
+                    }
+                }
+                Detail {
+                    Layout.fillWidth: true
+                    lineHeightMode: Text.FixedHeight
+                    lineHeight: 16
+                    text: dlg.rig === "Don't compensate" ? "Shown without compensation, aligned to the preference bounds."
+                        : dlg.calibration || (dlg.kind === "Headphone" && (/5128|KB006/i.test(dlg.rig)))
+                        ? "Your measurement will be compensated against the chosen rig’s diffuse field HRTF and shown against the preference bounds."
+                        : "Add a calibration file in Advanced to compensate this rig, or import the measurement without compensation."
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: dlg.advanced
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#333b46" }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        FormCaption { Layout.fillWidth: true; text: "Normalize at" }
+                        PanelKit.Choice {
+                            Accessible.name: "Normalization frequency"
+                            model: ["500 Hz", "1 kHz"]
+                            currentIndex: dlg.normalization === 500 ? 0 : 1
+                            onActivated: dlg.normalization = currentIndex === 0 ? 500 : 1000
+                        }
+                    }
+                    PanelKit.Switch {
+                        Layout.fillWidth: true
+                        text: "Use smoothing from the file"
+                        checked: dlg.smooth === "Auto"
+                        onClicked: dlg.smooth = checked ? "Auto" : "On"
+                    }
+                    RowLayout {
+                        visible: dlg.rig !== "Don't compensate"
+                        Layout.fillWidth: true
+                        PanelKit.Button { text: "Calibration file…"; onClicked: dlg.chooseCalibration() }
+                        Detail {
+                            Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                            wrapMode: Text.NoWrap
+                            text: dlg.calibration ? dlg.fileName(dlg.calibration) : "Use built-in calibration"
+                        }
+                        QuietAction { visible: !!dlg.calibration; text: "Clear"; onClicked: dlg.calibration = "" }
+                    }
+                }
             }
         }
         RowLayout {
-            Repeater {
-                model: ["Search", "Import file", "Sources"]
-                delegate: Tool {
-                    required property string modelData
-                    text: modelData
-                    active: dlg.tab === modelData
-                    onClicked: dlg.show(modelData)
-                }
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-        }
-        Rectangle {
+            id: formFooter
+            visible: dlg.formVisible
             Layout.fillWidth: true
-            height: 1
-            color: StudioTheme.line
+            spacing: 6
+            QuietAction {
+                text: dlg.advanced ? "Hide advanced" : "Advanced"
+                onClicked: dlg.advanced = !dlg.advanced
+            }
+            Item { Layout.fillWidth: true }
+            PanelKit.Button { text: "Cancel"; onClicked: dlg.close() }
+            PanelKit.Button {
+                text: dlg.editing ? "Save" : "Import"
+                enabled: (dlg.editing || !!dlg.url) && !dlg.s.locked
+                accent: enabled
+                onClicked: dlg.acceptMeasurement()
+            }
         }
+
         ColumnLayout {
             visible: dlg.tab === "Search"
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 8
-            TextField {
+            PanelKit.Field {
                 id: query
                 Layout.fillWidth: true
                 placeholderText: "Search headphone or IEM models"
-                selectByMouse: true
                 Accessible.name: "Measurement search"
                 onTextChanged: studio.search(text.trim())
+                Keys.onDownPressed: if (results.count) { results.currentIndex = 0; results.forceActiveFocus(); }
+                onAccepted: dlg.chooseResult(results.currentIndex >= 0 ? results.currentIndex : 0)
             }
             ListView {
                 id: results
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                spacing: 3
                 model: studio.searchResults
+                currentIndex: -1
+                highlightMoveDuration: 0
+                keyNavigationEnabled: true
+                activeFocusOnTab: count > 0
                 ScrollBar.vertical: ScrollBar {}
+                Keys.onReturnPressed: dlg.chooseResult(currentIndex)
+                Keys.onEnterPressed: dlg.chooseResult(currentIndex)
                 delegate: ItemDelegate {
                     id: entry
                     required property var modelData
                     required property int index
-                    width: results.width
                     readonly property bool firstInModel: index === 0 || (studio.searchResults[index - 1] || {}).model !== modelData.model
-                    implicitHeight: firstInModel ? 55 : 36
-                    contentItem: Column {
-                        spacing: 4
-                        Text {
-                            width: parent.width
+                    width: results.width
+                    implicitHeight: firstInModel ? 49 : 27
+                    hoverEnabled: true
+                    enabled: !dlg.s.locked
+                    onClicked: dlg.chooseResult(index)
+                    background: Rectangle { radius: 5; color: entry.hovered || (results.activeFocus && entry.ListView.isCurrentItem) ? "#2c3440" : "transparent" }
+                    contentItem: ColumnLayout {
+                        spacing: 1
+                        PanelKit.TextLabel {
                             visible: entry.firstInModel
-                            text: entry.modelData.model || entry.modelData.name || ""
-                            color: StudioTheme.text
-                            font.pixelSize: 14
+                            Layout.fillWidth: true
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                            text: entry.modelData.model || entry.modelData.name || ""
                         }
-                        Text {
-                            width: parent.width
-                            text: [entry.modelData.variant, entry.modelData.source, entry.modelData.rig, entry.modelData.formFactor || entry.modelData.form || entry.modelData.type].filter(Boolean).join("   ·   ")
+                        Detail {
+                            Layout.fillWidth: true
                             font.pixelSize: 11
-                            color: StudioTheme.secondary
+                            text: [entry.modelData.variant, entry.modelData.source, entry.modelData.rig, entry.modelData.formFactor || entry.modelData.form || entry.modelData.type].filter(Boolean).join("  ·  ")
                             elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
                         }
-                    }
-                    onClicked: {
-                        dlg.host.act("selectMeasurement", index);
-                        dlg.close();
                     }
                 }
-                Text {
+                Detail {
                     visible: results.count === 0
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.topMargin: 10
-                    wrapMode: Text.WordWrap
-                    color: StudioTheme.secondary
-                    font.pixelSize: 13
-                    text: query.text.trim().length ? "No matching measurements yet." : "Search the enabled public sources, or import a local measurement."
+                    anchors.margins: 5
+                    text: query.text.trim().length ? "No matching measurements yet." : "Search by model or import a local measurement file."
                 }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                PanelKit.Button { text: "Sources"; onClicked: dlg.show("Sources") }
+                Item { Layout.fillWidth: true }
+                PanelKit.Button { text: "Import file…"; onClicked: dlg.show("Import file") }
             }
         }
+
         ColumnLayout {
-            visible: dlg.tab === "Import file" || dlg.tab === "Attached measurement"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 8
-            RowLayout {
-                Layout.fillWidth: true
-                visible: dlg.tab === "Import file"
-                Tool {
-                    glyph: "folder"
-                    text: "Choose file…"
-                    onClicked: dlg.chooseFile()
-                }
-                Text {
-                    Layout.fillWidth: true
-                    color: StudioTheme.secondary
-                    font.pixelSize: 12
-                    elide: Text.ElideMiddle
-                    text: dlg.url ? decodeURIComponent(dlg.url.split("/").pop()) : "No file selected"
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: dlg.tab === "Attached measurement"
-                text: dlg.s.measurementName || ""
-                color: StudioTheme.text
-                font.pixelSize: 14
-                elide: Text.ElideMiddle
-            }
-            LabelSmall {
-                text: "FORM FACTOR"
-            }
-            RowLayout {
-                Repeater {
-                    model: ["Headphone", "IEM"]
-                    delegate: Tool {
-                        required property string modelData
-                        text: modelData
-                        active: dlg.kind === modelData
-                        onClicked: dlg.kind = modelData
-                    }
-                }
-            }
-            LabelSmall {
-                text: "MEASUREMENT RIG"
-            }
-            ComboBox {
-                Layout.fillWidth: true
-                model: ["B&K 5128", "GRAS 43AG-7", "GRAS 43AG-4", "B&K 4128", "Clone KB50xx + 711", "Clone KB006x + 711", "IEC 711", "HMS II.3", "Don't compensate"]
-                currentIndex: Math.max(0, model.indexOf(dlg.rig))
-                onActivated: dlg.rig = currentText
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: dlg.rig !== "Don't compensate"
-                Tool {
-                    text: "Calibration file…"
-                    glyph: "folder"
-                    hint: "Use a local rig calibration curve"
-                    onClicked: dlg.chooseCalibration()
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: dlg.calibration ? decodeURIComponent(dlg.calibration.split("/").pop()) : "Use built-in calibration"
-                    elide: Text.ElideMiddle
-                    color: StudioTheme.secondary
-                    font.pixelSize: 11
-                }
-                Tool {
-                    visible: !!dlg.calibration
-                    glyph: "close"
-                    quiet: true
-                    hint: "Use built-in calibration"
-                    onClicked: dlg.calibration = ""
-                }
-            }
-            RowLayout {
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    LabelSmall {
-                        text: "SMOOTHING"
-                    }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        model: ["Auto", "On", "Off"]
-                        currentIndex: Math.max(0, model.indexOf(dlg.smooth))
-                        onActivated: dlg.smooth = currentText
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    LabelSmall {
-                        text: "NORMALIZE AT"
-                    }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        model: ["500 Hz", "1 kHz"]
-                        currentIndex: dlg.normalization === 500 ? 0 : 1
-                        onActivated: dlg.normalization = currentIndex === 0 ? 500 : 1000
-                    }
-                }
-            }
-            Item {
-                Layout.fillHeight: true
-            }
-            Tool {
-                Layout.alignment: Qt.AlignRight
-                text: dlg.tab === "Attached measurement" ? "Apply options" : "Import measurement"
-                strong: true
-                enabled: (dlg.tab === "Attached measurement" || !!dlg.url) && !dlg.s.locked
-                onClicked: {
-                    var options = {
-                        url: dlg.url,
-                        type: dlg.kind,
-                        rig: dlg.rig,
-                        smoothing: dlg.smooth,
-                        normalization: dlg.normalization
-                    };
-                    if (dlg.calibration && dlg.rig !== "Don't compensate")
-                        options.calibrationPath = dlg.calibration;
-                    else
-                        options.useBuiltInCalibration = true;
-                    dlg.host.act(dlg.tab === "Attached measurement" ? "prepareMeasurement" : "importMeasurement", options);
-                    dlg.close();
-                }
-            }
-        }
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
             visible: dlg.tab === "Sources"
-            Text {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 7
+            Detail {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: StudioTheme.secondary
-                font.pixelSize: 12
-                text: "Local source registry. Enable measurers or add a Squiglink site or GitHub repository."
+                text: "Enable measurers or add a Squiglink site or GitHub repository to your local registry."
             }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                clip: true
                 TextArea {
                     id: sourceEditor
+                    Accessible.name: "Local source registry"
                     selectByMouse: true
                     font.pixelSize: 12
-                    font.family: Qt.platform.os === "windows" ? "Consolas" : "monospace"
+                    font.family: StudioTheme.mono
                     wrapMode: TextEdit.WrapAnywhere
+                    color: "#e5e9ef"
+                    background: Rectangle { radius: 6; color: "#0d1117"; border.color: sourceEditor.activeFocus ? "#d6b64e" : "#3a414c" }
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
-                TextField {
+                PanelKit.Field {
                     id: token
                     Layout.fillWidth: true
+                    Accessible.name: "Optional GitHub token for this session"
                     placeholderText: "Optional GitHub token for this session"
                     echoMode: TextInput.Password
-                    selectByMouse: true
                 }
-                Tool {
+                PanelKit.Button {
                     text: "Use token"
                     enabled: token.text.length > 0
-                    onClicked: {
-                        dlg.host.act('setGitHubToken', token.text);
-                        token.clear();
-                    }
+                    onClicked: { dlg.host.act("setGitHubToken", token.text); token.clear(); }
                 }
             }
-            Text {
+            Detail {
                 id: sourceError
                 Layout.fillWidth: true
                 color: StudioTheme.danger
-                font.pixelSize: 12
-                wrapMode: Text.WordWrap
-                visible: text.length > 0
+                visible: !!text
             }
-            Tool {
-                text: "Save sources"
-                strong: true
-                Layout.alignment: Qt.AlignRight
-                onClicked: {
-                    try {
-                        JSON.parse(sourceEditor.text);
-                        sourceError.text = "";
-                        dlg.host.act("saveSources", sourceEditor.text);
-                    } catch (e) {
-                        sourceError.text = "Check the JSON syntax. " + e.message;
+            RowLayout {
+                Layout.fillWidth: true
+                PanelKit.Button { text: "Back to search"; onClicked: dlg.show("Search") }
+                Item { Layout.fillWidth: true }
+                PanelKit.Button {
+                    text: "Save sources"
+                    accent: true
+                    onClicked: {
+                        try {
+                            if (!Array.isArray(JSON.parse(sourceEditor.text)))
+                                throw new Error("The registry must contain an array.");
+                            sourceError.text = "";
+                            dlg.host.act("saveSources", sourceEditor.text);
+                        } catch (e) {
+                            sourceError.text = e.message;
+                        }
                     }
                 }
             }

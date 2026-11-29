@@ -1,4 +1,5 @@
 #include "processor.hpp"
+#include "spectrum.hpp"
 #include "config.hpp"
 #include "pcm.hpp"
 #include <eq/dsp.hpp>
@@ -27,6 +28,7 @@ struct Live {
     bool bypass = false, compare = false, match = false, mute = false;
     double volume = 0, balance = 0, offset = 0;
     eq::Tone tone;
+    bool spectrumEnabled;
 };
 Live controls(const QVariantMap& map) {
     const auto cfg = studio::dspSettings(map);
@@ -37,7 +39,8 @@ Live controls(const QVariantMap& map) {
             cfg.volumeDb,
             cfg.balance,
             cfg.matchOffsetDb,
-            cfg.tone};
+            cfg.tone,
+            map.value("spectrumEnabled", true).toBool()};
 }
 QVariantMap graphKey(const QVariantMap& map, bool active) {
     QVariantMap key;
@@ -235,6 +238,7 @@ struct Processor::Impl {
     std::atomic<Mode> mode{Mode::Waiting};
     std::atomic<double> peak{-std::numeric_limits<double>::infinity()}, headroom{0}, match{0}, latency{0};
     std::atomic<bool> clipped{false}, wouldClip{false}, sourceExclusive{false}, sinkExclusive{false};
+    OutputSpectrum spectrum;
     std::atomic<std::uint64_t> frameCount{0};
     std::uint64_t lastObservedRender = 0;
     std::atomic<std::uint64_t> renders{0};
@@ -366,6 +370,7 @@ struct Processor::Impl {
         auto* g = publication->graph.get();
         const auto& v = publication->live;
         if (v.bypass) {
+            spectrum.resetProducer();
             audioHistory.store(nullptr);
             if (g)
                 g->resetQueue();
@@ -405,6 +410,10 @@ struct Processor::Impl {
         else
             std::fill(samples.begin(), samples.end(), 0);
         const auto produced = g->engine.process(samples, g->processed, v.compare);
+        if (v.spectrumEnabled)
+            spectrum.append(g->processed.data(), produced, out.rate);
+        else
+            spectrum.resetProducer();
         const bool full = g->writeOutput(produced, block.output, n);
         const auto m = g->engine.meter();
         peak.store(m.peakDbfs, std::memory_order_relaxed);
@@ -497,6 +506,9 @@ QVariantMap Processor::telemetry() {
             {"matchDb",
              p.graph ? p.graph->engine.estimateMatchDb(p.live.match, p.live.offset) : p.match.load()},
             {"latencyFrames", p.latency.load()},
+            {"spectrumDb",
+             p.spectrum.levels(p.live.spectrumEnabled && !p.live.bypass && mode == Mode::Processing,
+                               p.route.output.rate)},
             {"frames", qulonglong(p.frameCount.load())},
             {"inputRate", p.route.input.rate},
             {"outputRate", p.route.output.rate},

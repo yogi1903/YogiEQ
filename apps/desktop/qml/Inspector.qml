@@ -4,709 +4,669 @@ import QtQuick.Layouts
 
 Popup {
     id: panel
+    objectName: "moduleInspector"
     required property var host
     readonly property var s: host.s
     property string page: ""
-    property string deviceChoice: ""
-    property bool sharedChoice: false
-    property int bitChoice: 0
-    property int latencyChoice: 30
-    property int holdChoice: 0
-    property string periodChoice: "Auto"
-    property string memoryChoice: "Ask"
-    property bool diagnosticsChoice: false
-    function loadOutput(id) {
-        var all = s.deviceOptions || {};
-        var settings = all[id] || {};
-        var current = id === String(s.device || "");
-        deviceChoice = id;
-        sharedChoice = settings.shared === undefined ? (current && !!s.shared) : !!settings.shared;
-        bitChoice = Number(settings.bits === undefined ? (s.bits || 0) : settings.bits);
-        latencyChoice = Number(settings.latencyMs || s.latencyMs || 30);
-        holdChoice = Number(settings.holdSeconds === undefined ? (s.holdSeconds || 0) : settings.holdSeconds);
-        periodChoice = String(settings.period || s.period || "Auto");
-        memoryChoice = String(settings.presetMemory || s.presetMemory || "Ask");
-        diagnosticsChoice = !!(settings.diagnostics || s.diagnostics);
-    }
-    function resetOutput() {
-        loadOutput(String(s.device || ""));
-    }
+    property var trigger: null
+    property bool moreFit: false
+    property bool moreQuality: false
+    readonly property bool drawer: page === "Output" || page === "Settings"
+    readonly property bool rack: ["Convolution", "Upsampling", "Compare", "Levels", "Tilt"].indexOf(page) >= 0
+    readonly property var graph: host.graphViewport || null
+    readonly property point corner: graph ? graph.mapToItem(host.contentItem, graph.width, graph.height) : Qt.point(parent.width - 230, parent.height - 104)
+    readonly property point anchor: trigger ? trigger.mapToItem(host.contentItem, 0, 0) : Qt.point(rack ? (page === "Compare" ? parent.width * .32 : parent.width * .14) : corner.x, corner.y)
+    property bool fitApplied: false
+    property bool fitRequested: false
     signal browse(string action)
-    width: Math.min(390, parent.width - 20)
-    height: Math.min(parent.height - 72, body.implicitHeight + 98)
-    x: parent.width - width - 12
-    y: 55
-    padding: 16
-    modal: false
+    parent: Overlay.overlay
+    modal: drawer
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    background: Rectangle {
-        color: "#1c2229"
-        radius: 8
-        border.color: "#47515a"
+    width: Math.min(parent.width - (drawer ? 0 : 12), drawer ? 360 : page === "Convolution" ? 320 : page === "Upsampling" ? 300 : page === "AutoEQ" ? 290 : 252)
+    height: drawer ? parent.height : Math.min(parent.height - 42, body.implicitHeight + topPadding + bottomPadding)
+    x: drawer ? parent.width - width : page === "AutoEQ" ? Math.max(6, corner.x - width - 12) : Math.min(parent.width - width - 6, Math.max(6, anchor.x))
+    y: drawer ? 0 : page === "AutoEQ" ? Math.max(32, corner.y - height - 44) : rack ? Math.max(6, (graph ? corner.y : anchor.y) - height - 4) : Math.min(parent.height - height - 6, Math.max(36, anchor.y + (trigger ? trigger.height : 0) + 4))
+    padding: drawer ? 16 : page === "AutoEQ" ? 16 : 19
+    Overlay.modal: Rectangle {
+        color: "#80020609"
     }
-    function selectPage(name) {
+    background: Rectangle {
+        radius: panel.drawer ? 9 : panel.page === "AutoEQ" ? 11 : 8
+        border.color: panel.rack ? "#3a414c" : "#2e3540"
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: panel.rack ? "#151b23" : "#1c2430"
+            }
+            GradientStop {
+                position: 1
+                color: panel.rack ? "#131920" : "#161b26"
+            }
+        }
+    }
+    function selectPage(name, anchorItem) {
+        trigger = anchorItem || null;
         page = name;
-        if (name === 'Output')
-            resetOutput();
+        if (drawer) {
+            out.general = name === "Settings";
+            out.load(String(s.device || ""));
+        }
+        if (name === "AutoEQ") {
+            fitApplied = false;
+            fitRequested = false;
+            fit.refresh();
+        }
+        if (name === "Upsampling")
+            moreQuality = false;
         open();
     }
-    component Section: LabelSmall {
-        Layout.topMargin: 9
+    function statusText() {
+        var info = String(s.fitInfo || "");
+        // The host publishes the calculated residual after each preview or application.
+        var m = info.match(/([\d.]+)\s*dB\s*(?:RMS)?/i);
+        return m ? "Target adherence " + fit.lo + " Hz–" + formattedHz(fit.hi) + ": " + Number(m[1]).toFixed(1) + " dB" : (info || (s.measurementName ? "Calculating target adherence…" : "Select a measurement to fit a correction."));
     }
-    component Detail: Text {
+    function formattedHz(v) {
+        return v >= 1000 ? (v / 1000).toFixed(v === Math.round(v / 1000) * 1000 ? 1 : 2) + " kHz" : Math.round(v) + " Hz";
+    }
+    component TextRow: PanelKit.TextLabel {
         Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        color: StudioTheme.secondary
-        font.pixelSize: 12
-        lineHeight: 1.2
     }
-    component Toggle: CheckBox {
+    component Note: TextRow {
+        color: "#a5acb8"
+    }
+    component Heading: PanelKit.Caption {
         Layout.fillWidth: true
-        font.pixelSize: 13
     }
-    component Choice: ComboBox {
-        Layout.fillWidth: true
-        font.pixelSize: 13
-        implicitHeight: 34
+    component Gap: Item {
+        Layout.preferredHeight: 8
     }
-    component BoxNumber: TextField {
+    component Numeric: PanelKit.Field {
         id: box
         property real number: 0
-        property real minimum: -1000000
-        property real maximum: 1000000
-        property bool integral: false
-        signal acceptedNumber(real n)
-        Layout.fillWidth: true
-        implicitHeight: 32
-        selectByMouse: true
+        property real low: -1000
+        property real high: 1000
+        property string unit: ""
+        property bool hz: false
+        property int decimals: 0
+        signal edited(real value)
+        Layout.preferredWidth: hz ? 85 : unit ? 73 : 52
+        horizontalAlignment: Text.AlignHCenter
+        font.family: Qt.platform.os === "windows" ? "Consolas" : "monospace"
+        font.pixelSize: 11
         Binding {
             target: box
             property: "text"
-            value: String(box.number)
             when: !box.activeFocus
+            value: box.hz ? (box.number >= 1000 ? (box.number / 1000).toFixed(2) + " kHz" : Math.round(box.number) + " Hz") : Number(box.number).toFixed(box.decimals) + (box.unit ? " " + box.unit : "")
+        }
+        onActiveFocusChanged: if (activeFocus) {
+            text = String(number);
+            selectAll();
         }
         onEditingFinished: {
-            var n = Number(text);
+            var n = parseFloat(text);
+            if (hz && /k/i.test(text))
+                n *= 1000;
             if (Number.isFinite(n))
-                acceptedNumber(Math.min(maximum, Math.max(minimum, integral ? Math.round(n) : n)));
+                edited(Math.max(low, Math.min(high, n)));
             focus = false;
         }
     }
-    contentItem: ColumnLayout {
-        spacing: 10
-        RowLayout {
-            Layout.fillWidth: true
-            Text {
-                text: panel.page
-                font.pixelSize: 20
-                font.weight: Font.DemiBold
-                color: StudioTheme.text
-            }
-            Item {
+    contentItem: Item {
+        ColumnLayout {
+            anchors.fill: parent
+            visible: panel.drawer
+            spacing: 12
+            RowLayout {
                 Layout.fillWidth: true
+                TextRow {
+                    text: out.general ? "Settings" : "Output"
+                    font.weight: Font.DemiBold
+                    font.pixelSize: 15
+                }
+                PanelKit.Button {
+                    glyph: "close"
+                    hint: "Close settings"
+                    small: true
+                    onClicked: panel.close()
+                }
             }
-            Tool {
-                glyph: 'close'
-                quiet: true
-                hint: 'Close'
-                onClicked: panel.close()
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: "#2a313b"
+            }
+            OutputPane {
+                id: out
+                host: panel.host
+                Layout.fillWidth: true
+                Layout.fillHeight: true
             }
         }
-        Rectangle {
-            Layout.fillWidth: true
-            height: 1
-            color: StudioTheme.line
-        }
-        ScrollView {
-            id: scroll
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            contentWidth: availableWidth
+        Flickable {
+            id: viewport
+            anchors.fill: parent
+            visible: !panel.drawer
+            contentWidth: width
+            contentHeight: body.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height + 1
             clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: body
-                width: scroll.availableWidth
-                spacing: 6
+                width: viewport.width
+                spacing: 0
                 ColumnLayout {
+                    id: fit
+                    visible: panel.page === "AutoEQ"
+                    enabled: !panel.s.locked
                     Layout.fillWidth: true
-                    visible: panel.page === "Output"
-                    Section {
-                        text: "PLAYBACK DEVICE"
+                    spacing: 9
+                    property string mode: "Traditional"
+                    property real lo: 20
+                    property real hi: 1000
+                    property int bands: 10
+                    property real boost: 6
+                    readonly property var args: ({
+                            mode: mode,
+                            minimum: lo,
+                            maximum: hi,
+                            maxBoost: boost,
+                            maxBands: bands
+                        })
+                    function refresh() {
+                        panel.fitApplied = false;
+                        panel.fitRequested = false;
+                        if (panel.s.measurementName && hi > lo && !panel.s.locked)
+                            preview.restart();
                     }
-                    Choice {
-                        id: outChoice
-                        model: studio.devices
-                        textRole: "name"
-                        valueRole: "id"
-                        currentIndex: {
-                            var items = studio.devices || [];
-                            for (var i = 0; i < items.length; i++)
-                                if (String(items[i].id) === panel.deviceChoice)
-                                    return i;
-                            return -1;
-                        }
-                        displayText: currentIndex < 0 ? "Choose output" : currentText
-                        onActivated: panel.loadOutput(String(currentValue))
-                    }
-                    Toggle {
-                        text: "Use the shared OS mixer"
-                        checked: panel.sharedChoice
-                        onClicked: panel.sharedChoice = checked
-                    }
-                    Detail {
-                        text: panel.sharedChoice ? "Playback follows the system mixer format." : "Request exclusive output at the negotiated stream rate."
-                    }
-                    Section {
-                        text: "DEVICE FORMAT AND TIMING"
+                    Timer {
+                        id: preview
+                        interval: 300
+                        onTriggered: if (panel.visible && panel.page === "AutoEQ")
+                            panel.host.act("previewAutoEq", fit.args)
                     }
                     RowLayout {
-                        Detail {
-                            text: "Output bit depth"
+                        Layout.fillWidth: true
+                        TextRow {
+                            text: "Auto-EQ"
+                            font.weight: Font.DemiBold
+                            font.pixelSize: 14
                         }
-                        Choice {
-                            Layout.maximumWidth: 136
-                            enabled: !panel.sharedChoice
-                            model: ["Automatic", "16 bit", "24 bit", "32 bit"]
-                            currentIndex: Math.max(0, [0, 16, 24, 32].indexOf(panel.bitChoice))
-                            onActivated: panel.bitChoice = [0, 16, 24, 32][currentIndex]
+                        PanelKit.Button {
+                            small: true
+                            glyph: "menu"
+                            hint: "Correction range options"
+                            onClicked: panel.moreFit = !panel.moreFit
                         }
-                    }
-                    RowLayout {
-                        Detail {
-                            text: "Target latency"
-                        }
-                        Choice {
-                            Layout.maximumWidth: 136
-                            model: ["20 ms", "30 ms", "50 ms", "80 ms"]
-                            currentIndex: Math.max(0, [20, 30, 50, 80].indexOf(panel.latencyChoice))
-                            onActivated: panel.latencyChoice = [20, 30, 50, 80][currentIndex]
+                        PanelKit.Button {
+                            small: true
+                            glyph: "close"
+                            hint: "Close Auto-EQ"
+                            onClicked: panel.close()
                         }
                     }
-                    RowLayout {
-                        Detail {
-                            text: "Device period"
-                        }
-                        Choice {
-                            Layout.maximumWidth: 136
-                            model: ["Auto", "2", "5", "10", "20"]
-                            currentIndex: Math.max(0, model.indexOf(panel.periodChoice))
-                            displayText: currentText === "Auto" ? currentText : currentText + " ms"
-                            onActivated: panel.periodChoice = currentText
+                    Heading {
+                        text: "Mode"
+                        Layout.topMargin: 2
+                    }
+                    PanelKit.Segments {
+                        Layout.fillWidth: true
+                        choices: ["Precise", "Traditional"]
+                        value: fit.mode
+                        onChosen: function (v) {
+                            fit.mode = v;
+                            fit.refresh();
                         }
                     }
                     RowLayout {
-                        Detail {
-                            text: "Hold after playback (s)"
+                        visible: panel.moreFit
+                        Layout.fillWidth: true
+                        Heading {
+                            text: "Correct from"
                         }
-                        BoxNumber {
-                            Layout.maximumWidth: 136
-                            number: panel.holdChoice
-                            minimum: 0
-                            maximum: 600
-                            integral: true
-                            onAcceptedNumber: function (n) {
-                                panel.holdChoice = n;
+                        Numeric {
+                            hz: true
+                            number: fit.lo
+                            low: 20
+                            high: Math.max(20, fit.hi - 1)
+                            onEdited: function (n) {
+                                fit.lo = Math.round(n);
+                                fit.refresh();
                             }
                         }
                     }
                     RowLayout {
-                        Detail {
-                            text: "Device preset memory"
+                        Layout.fillWidth: true
+                        Heading {
+                            text: "Correct up to"
                         }
-                        Choice {
-                            Layout.maximumWidth: 136
-                            model: ["Ask", "Remember", "Never"]
-                            currentIndex: Math.max(0, model.indexOf(panel.memoryChoice))
-                            onActivated: panel.memoryChoice = currentText
-                        }
-                    }
-                    Toggle {
-                        text: "Show transport diagnostics"
-                        checked: panel.diagnosticsChoice
-                        onClicked: panel.diagnosticsChoice = checked
-                    }
-                    RowLayout {
-                        Tool {
-                            text: "Apply output"
-                            strong: true
-                            enabled: panel.deviceChoice.length > 0
-                            onClicked: panel.host.act('configureDevice', {
-                                device: panel.deviceChoice,
-                                shared: panel.sharedChoice,
-                                bits: panel.bitChoice,
-                                latencyMs: panel.latencyChoice,
-                                holdSeconds: panel.holdChoice,
-                                period: panel.periodChoice,
-                                presetMemory: panel.memoryChoice,
-                                diagnostics: panel.diagnosticsChoice
-                            })
-                        }
-                        Tool {
-                            text: "Revert"
-                            onClicked: panel.resetOutput()
-                        }
-                    }
-                    Section {
-                        text: "VOLUME KEYS"
-                    }
-                    Toggle {
-                        text: "Control YogiEQ with system volume keys"
-                        checked: !!panel.s.volumeKeys
-                        onClicked: panel.host.setValue('volumeKeys', checked)
-                    }
-                    RowLayout {
-                        Detail {
-                            text: "Step size (dB)"
-                        }
-                        BoxNumber {
-                            Layout.maximumWidth: 80
-                            number: panel.s.volumeStep || .5
-                            minimum: .1
-                            maximum: 12
-                            onAcceptedNumber: function (n) {
-                                panel.host.setValue('volumeStep', n);
+                        Numeric {
+                            hz: true
+                            number: fit.hi
+                            low: fit.lo + 1
+                            high: 20000
+                            onEdited: function (n) {
+                                fit.hi = Math.round(n);
+                                fit.refresh();
                             }
                         }
                     }
-                    Detail {
-                        visible: !!panel.s.volumeKeyStatus
-                        text: panel.s.volumeKeyStatus || ""
+                    RowLayout {
+                        visible: fit.mode === "Traditional"
+                        Layout.fillWidth: true
+                        Heading {
+                            text: "Maximum bands"
+                        }
+                        Numeric {
+                            number: fit.bands
+                            low: 1
+                            high: 32
+                            onEdited: function (n) {
+                                fit.bands = Math.round(n);
+                                fit.refresh();
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Heading {
+                            text: "Maximum boost"
+                        }
+                        Numeric {
+                            number: fit.boost
+                            unit: "dB"
+                            decimals: 1
+                            low: 0
+                            high: 24
+                            onEdited: function (n) {
+                                fit.boost = n;
+                                fit.refresh();
+                            }
+                        }
+                    }
+                    TextRow {
+                        text: panel.statusText()
+                        font.family: Qt.platform.os === "windows" ? "Consolas" : "monospace"
+                        font.pixelSize: 11
+                        Layout.topMargin: 2
+                    }
+                    PanelKit.Button {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        text: panel.fitApplied ? "Applied" : "Apply"
+                        accent: true
+                        enabled: !!panel.s.measurementName && fit.hi > fit.lo
+                        onClicked: {
+                            preview.stop();
+                            panel.fitRequested = true;
+                            panel.host.act("autoEq", fit.args);
+                        }
+                    }
+                    PanelKit.Button {
+                        Layout.fillWidth: true
+                        text: "Next: personalize by ear →"
+                        enabled: panel.fitApplied || !!panel.s.measurementName
+                        onClicked: {
+                            panel.close();
+                            panel.host.openPage("Tone generator");
+                        }
                     }
                 }
                 ColumnLayout {
-                    Layout.fillWidth: true
+                    id: ir
                     visible: panel.page === "Convolution"
+                    Layout.fillWidth: true
                     enabled: !panel.s.locked
-                    Section {
-                        text: "IMPULSE RESPONSE"
+                    spacing: 8
+                    Heading {
+                        text: "Impulse response"
                     }
-                    Detail {
-                        text: panel.s.irName || "Choose a WAV impulse response or a ZIP containing a set of sample rates."
+                    TextRow {
+                        text: panel.s.irName ? (panel.s.convolution ? "Convolution is running" : "Convolution is paused") : "Nothing loaded."
                     }
-                    Detail {
+                    TextRow {
+                        visible: !!panel.s.irName
+                        text: panel.s.irName || ""
+                        font.weight: Font.DemiBold
+                    }
+                    TextRow {
+                        visible: !!panel.s.irPath
+                        text: panel.s.irPath || ""
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    TextRow {
                         visible: !!panel.s.irInfo
                         text: panel.s.irInfo || ""
                     }
                     RowLayout {
-                        Tool {
-                            text: "Load IR…"
-                            glyph: "folder"
+                        Layout.fillWidth: true
+                        PanelKit.Button {
+                            text: "Load…"
                             onClicked: panel.browse("loadIr")
                         }
-                        Tool {
-                            text: "Unload"
-                            enabled: !!panel.s.irName
+                        PanelKit.Button {
+                            small: true
+                            glyph: "close"
+                            hint: "Unload impulse response"
+                            visible: !!panel.s.irName
                             onClicked: panel.host.act("unloadIr")
-                        }
-                    }
-                    Toggle {
-                        text: "Enable convolution"
-                        checked: !!panel.s.convolution
-                        enabled: !!panel.s.irName
-                        onClicked: panel.host.setValue("convolution", checked)
-                    }
-                    Toggle {
-                        text: "Swap left and right"
-                        checked: !!panel.s.irSwap
-                        enabled: !!panel.s.irName
-                        onClicked: panel.host.setValue("irSwap", checked)
-                    }
-                    Toggle {
-                        text: "Extend highs and lows when resampling"
-                        checked: panel.s.irExtend !== false
-                        onClicked: panel.host.setValue("irExtend", checked)
-                    }
-                    Toggle {
-                        text: "Allow impulse responses above 65,536 taps"
-                        checked: !!panel.s.irLong
-                        onClicked: panel.host.setValue("irLong", checked)
-                    }
-                    DropArea {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 65
-                        onDropped: function (d) {
-                            if (d.hasUrls && d.urls.length) {
-                                panel.host.act('loadIr', d.urls[0].toString());
-                                d.acceptProposedAction();
-                            }
-                        }
-                        Rectangle {
-                            anchors.fill: parent
-                            color: parent.containsDrag ? "#38392d" : "#171c20"
-                            radius: 5
-                            border.color: StudioTheme.line
-                            Text {
-                                anchors.centerIn: parent
-                                text: "Drop a WAV or ZIP here"
-                                font.pixelSize: 12
-                                color: StudioTheme.secondary
-                            }
-                        }
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: panel.page === "Upsampling"
-                    enabled: !panel.s.locked
-                    Section {
-                        text: "RECONSTRUCTION FILTER"
-                    }
-                    Choice {
-                        model: ["Off", "Low delay", "Reconstruction", "HQ", "Performance", "Ultra"]
-                        currentIndex: Math.max(0, model.indexOf(panel.s.upsampleTier || 'Off'))
-                        onActivated: panel.host.setValue('upsampleTier', currentText)
-                    }
-                    Section {
-                        text: "OUTPUT RATE"
-                    }
-                    Choice {
-                        property var rates: [88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000]
-                        model: ["88.2 kHz", "96 kHz", "176.4 kHz", "192 kHz", "352.8 kHz", "384 kHz", "705.6 kHz", "768 kHz"]
-                        currentIndex: Math.max(0, rates.indexOf(Number(panel.s.upsampleRate || 0)))
-                        onActivated: panel.host.setValue("upsampleRate", rates[currentIndex])
-                    }
-                    Detail {
-                        visible: !!panel.s.upsamplingInfo
-                        text: panel.s.upsamplingInfo || ""
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: panel.page === "Compare"
-                    enabled: !panel.s.locked
-                    Section {
-                        text: "REFERENCE"
-                    }
-                    Choice {
-                        model: ["No EQ"].concat(studio.presets || [])
-                        currentIndex: Math.max(0, model.indexOf(panel.s.comparePreset || 'No EQ'))
-                        onActivated: panel.host.setValue('comparePreset', currentText)
-                    }
-                    Toggle {
-                        text: "Match A-weighted loudness"
-                        checked: !!panel.s.match
-                        onClicked: panel.host.setValue('match', checked)
-                    }
-                    RowLayout {
-                        Detail {
-                            text: "Manual offset (dB)"
-                        }
-                        BoxNumber {
-                            Layout.maximumWidth: 90
-                            number: panel.s.matchOffset || 0
-                            minimum: -24
-                            maximum: 24
-                            onAcceptedNumber: function (n) {
-                                panel.host.setValue('matchOffset', n);
-                            }
-                        }
-                    }
-                    Detail {
-                        visible: !!panel.s.comparisonInfo
-                        text: panel.s.comparisonInfo || ""
-                    }
-                    Tool {
-                        text: "Hold to compare"
-                        active: !!panel.s.compareHeld
-                        enabled: !panel.s.bypass
-                        onPressed: panel.host.setValue("compareHeld", true)
-                        onReleased: panel.host.setValue("compareHeld", false)
-                        onCanceled: panel.host.setValue("compareHeld", false)
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: panel.page === "Tilt"
-                    enabled: !panel.s.locked
-                    NumberControl {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 100
-                        title: "Slope"
-                        value: panel.s.tiltDbOct || 0
-                        minimum: -3
-                        maximum: 3
-                        step: .01
-                        decimals: 2
-                        unit: "dB/oct"
-                        onEdited: function (n) {
-                            panel.host.setValue("tiltDbOct", n);
-                        }
-                        onBegan: panel.host.act("beginGesture")
-                        onEnded: panel.host.act("endGesture")
-                    }
-                    Toggle {
-                        text: "Exclude midrange"
-                        checked: !!panel.s.excludeMidrange
-                        onClicked: panel.host.setValue('excludeMidrange', checked)
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: panel.page === "Levels"
-                    RowLayout {
-                        Layout.fillWidth: true
-                        NumberControl {
-                            Layout.fillWidth: true
-                            enabled: !panel.s.locked
-                            title: "Trim"
-                            value: panel.s.trimDb || 0
-                            minimum: -60
-                            maximum: 24
-                            unit: "dB"
-                            onEdited: function (n) {
-                                panel.host.setValue("trimDb", n);
-                            }
-                            onBegan: panel.host.act("beginGesture")
-                            onEnded: panel.host.act("endGesture")
-                        }
-                        NumberControl {
-                            Layout.fillWidth: true
-                            enabled: !panel.s.locked
-                            title: "Balance"
-                            value: panel.s.balance || 0
-                            minimum: -1
-                            maximum: 1
-                            step: .01
-                            decimals: 2
-                            onEdited: function (n) {
-                                panel.host.setValue("balance", n);
-                            }
-                            onBegan: panel.host.act("beginGesture")
-                            onEnded: panel.host.act("endGesture")
-                        }
-                    }
-                    Toggle {
-                        text: "Automatic headroom"
-                        enabled: !panel.s.locked
-                        checked: !!panel.s.ahr
-                        onClicked: panel.host.setValue('ahr', checked)
-                    }
-                    Detail {
-                        visible: panel.s.ahrReductionDb !== undefined
-                        text: "Headroom reduction   " + Number(panel.s.ahrReductionDb || 0).toFixed(2) + " dB"
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: panel.page === "Tone generator"
-                    enabled: !panel.s.locked && !panel.s.bypass
-                    RowLayout {
-                        Tool {
-                            text: panel.s.tone ? "Stop tone" : "Play tone"
-                            glyph: "tone"
-                            active: !!panel.s.tone
-                            onClicked: panel.host.setValue("tone", !panel.s.tone)
                         }
                         Item {
                             Layout.fillWidth: true
                         }
-                        Choice {
-                            Layout.maximumWidth: 120
-                            model: ["Left", "Both", "Right"]
-                            currentIndex: Math.max(0, model.indexOf(panel.s.toneChannel || 'Both'))
-                            onActivated: panel.host.setValue('toneChannel', currentText)
+                        PanelKit.Switch {
+                            text: "Convolution"
+                            enabled: !!panel.s.irName
+                            checked: !!panel.s.convolution
+                            onClicked: panel.host.setValue("convolution", checked)
                         }
                     }
+                    Gap {}
+                    Heading {
+                        text: "Options"
+                    }
+                    PanelKit.Switch {
+                        Layout.fillWidth: true
+                        text: "Swap left and right"
+                        enabled: !!panel.s.irName
+                        checked: !!panel.s.irSwap
+                        onClicked: panel.host.setValue("irSwap", checked)
+                    }
+                    PanelKit.Switch {
+                        Layout.fillWidth: true
+                        text: "Extend highs and lows when resampling"
+                        checked: panel.s.irExtend !== false
+                        onClicked: panel.host.setValue("irExtend", checked)
+                    }
+                    Note {
+                        text: "Only affects impulse responses that had to be resampled. An exact sample-rate match is used as is."
+                    }
+                    PanelKit.Switch {
+                        Layout.fillWidth: true
+                        text: "High tap count support (adds latency)"
+                        checked: !!panel.s.irLong
+                        onClicked: panel.host.setValue("irLong", checked)
+                    }
+                    Note {
+                        text: "Allows impulse responses longer than 65,536 taps."
+                    }
+                }
+                ColumnLayout {
+                    visible: panel.page === "Upsampling"
+                    Layout.fillWidth: true
+                    enabled: !panel.s.locked
+                    spacing: 10
+                    Heading {
+                        text: "Output (this device)"
+                    }
                     RowLayout {
-                        NumberControl {
-                            Layout.fillWidth: true
-                            title: "Frequency"
-                            value: panel.s.toneFrequency || 1000
-                            minimum: 20
-                            maximum: 20000
-                            step: 1
-                            initial: 1000
-                            unit: "Hz"
-                            logarithmic: true
-                            onEdited: function (n) {
-                                panel.host.setValue("toneFrequency", n);
-                            }
-                            onBegan: panel.host.act("beginGesture")
-                            onEnded: panel.host.act("endGesture")
+                        Layout.fillWidth: true
+                        Note {
+                            text: "Maximum output rate"
                         }
-                        NumberControl {
+                        PanelKit.Choice {
+                            property var rates: [88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000]
+                            model: ["88.2 kHz", "96 kHz", "176.4 kHz", "192 kHz", "352.8 kHz", "384 kHz", "705.6 kHz", "DAC maximum"]
+                            currentIndex: Math.max(0, rates.indexOf(Number(panel.s.upsampleRate || 768000)))
+                            onActivated: panel.host.setValue("upsampleRate", rates[currentIndex])
+                        }
+                    }
+                    Gap {}
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Heading {
+                            text: "Quality"
+                        }
+                        PanelKit.Button {
+                            small: true
+                            glyph: "menu"
+                            hint: "Advanced filter options"
+                            onClicked: panel.moreQuality = !panel.moreQuality
+                        }
+                    }
+                    Rectangle {
+                        id: qualityTable
+                        Layout.fillWidth: true
+                        implicitHeight: rows.implicitHeight + 10
+                        radius: 6
+                        color: "#090d13"
+                        border.color: "#39404a"
+                        ColumnLayout {
+                            id: rows
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 5
+                            spacing: 0
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 19
+                                Heading {
+                                    text: "Tier"
+                                    font.pixelSize: 9
+                                }
+                                Heading {
+                                    text: "Latency"
+                                    horizontalAlignment: Text.AlignRight
+                                    font.pixelSize: 9
+                                }
+                                Heading {
+                                    text: "Taps"
+                                    horizontalAlignment: Text.AlignRight
+                                    font.pixelSize: 9
+                                }
+                            }
+                            Repeater {
+                                model: [
+                                    {
+                                        key: "Low delay",
+                                        label: "Low latency",
+                                        delay: "<0.1 ms",
+                                        taps: "1,088"
+                                    },
+                                    {
+                                        key: "HQ",
+                                        label: "HQ",
+                                        delay: "~2.5 ms",
+                                        taps: "3,776"
+                                    },
+                                    {
+                                        key: "Performance",
+                                        label: "Performance",
+                                        delay: "~1.4 s",
+                                        taps: "2,097,152"
+                                    },
+                                    {
+                                        key: "Ultra",
+                                        label: "Ultimate",
+                                        delay: "~4.8 s",
+                                        taps: "7,340,032"
+                                    },
+                                    {
+                                        key: "Reconstruction",
+                                        label: "Linear phase",
+                                        delay: "~0.7 ms",
+                                        taps: "1,088"
+                                    }
+                                ]
+                                delegate: AbstractButton {
+                                    id: qrow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: 27
+                                    hoverEnabled: true
+                                    visible: modelData.key !== "Reconstruction" || panel.moreQuality || current
+                                    readonly property bool current: panel.s.upsampleTier === modelData.key
+                                    Accessible.name: modelData.label + " quality"
+                                    onClicked: panel.host.setValue("upsampleTier", modelData.key)
+                                    background: Rectangle {
+                                        color: qrow.current || qrow.hovered ? "#202631" : "transparent"
+                                        Rectangle {
+                                            anchors.bottom: parent.bottom
+                                            width: parent.width
+                                            height: 1
+                                            color: "#e0bb48"
+                                            visible: qrow.current
+                                        }
+                                    }
+                                    contentItem: RowLayout {
+                                        spacing: 3
+                                        TextRow {
+                                            Layout.leftMargin: 4
+                                            text: qrow.modelData.label
+                                            font.pixelSize: 11
+                                            font.weight: qrow.current ? Font.DemiBold : Font.Normal
+                                        }
+                                        PanelKit.TextLabel {
+                                            text: qrow.modelData.delay
+                                            font.pixelSize: 10
+                                            horizontalAlignment: Text.AlignRight
+                                        }
+                                        PanelKit.TextLabel {
+                                            Layout.preferredWidth: 64
+                                            Layout.rightMargin: 3
+                                            text: qrow.modelData.taps
+                                            font.pixelSize: 10
+                                            horizontalAlignment: Text.AlignRight
+                                            font.family: Qt.platform.os === "windows" ? "Consolas" : "monospace"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Note {
+                        visible: panel.moreQuality
+                        font.pixelSize: 10
+                        text: panel.s.upsamplingInfo || "Approximate filter delay at 768 kHz."
+                    }
+                    PanelKit.Button {
+                        text: "Turn off"
+                        visible: panel.moreQuality && !!panel.s.upsampleTier && panel.s.upsampleTier !== "Off"
+                        onClicked: panel.host.setValue("upsampleTier", "Off")
+                    }
+                }
+                ColumnLayout {
+                    visible: panel.page === "Compare"
+                    Layout.fillWidth: true
+                    enabled: !panel.s.locked
+                    spacing: 9
+                    Heading {
+                        text: "Compare against"
+                    }
+                    Repeater {
+                        model: ["No EQ"].concat(studio.presets || [])
+                        delegate: PanelKit.Button {
+                            required property string modelData
                             Layout.fillWidth: true
-                            title: "Level"
-                            value: panel.s.toneLevel === undefined ? -20 : panel.s.toneLevel
-                            minimum: -90
-                            maximum: 0
-                            initial: -20
+                            text: modelData
+                            accent: modelData === (panel.s.comparePreset || "No EQ")
+                            onClicked: {
+                                panel.host.setValue("comparePreset", modelData);
+                                panel.close();
+                            }
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: panel.page === "Levels" || panel.page === "Tilt" || panel.page === "Display"
+                    Layout.fillWidth: true
+                    spacing: 8
+                    enabled: !panel.s.locked
+                    Heading {
+                        text: panel.page
+                    }
+                    RowLayout {
+                        visible: panel.page === "Levels"
+                        Note {
+                            text: "Trim"
+                        }
+                        Numeric {
+                            number: panel.s.trimDb || 0
+                            low: -60
+                            high: 24
+                            decimals: 1
                             unit: "dB"
                             onEdited: function (n) {
-                                panel.host.setValue("toneLevel", n);
-                            }
-                            onBegan: panel.host.act("beginGesture")
-                            onEnded: panel.host.act("endGesture")
-                        }
-                    }
-                    RowLayout {
-                        Choice {
-                            model: ["Sine", "Pink noise"]
-                            currentIndex: Math.max(0, model.indexOf(panel.s.toneWave || 'Sine'))
-                            onActivated: panel.host.setValue('toneWave', currentText)
-                        }
-                        Choice {
-                            model: ["Full", "1 octave", "1/3 octave"]
-                            currentIndex: Math.max(0, model.indexOf(panel.s.toneBandwidth || 'Full'))
-                            onActivated: panel.host.setValue('toneBandwidth', currentText)
-                        }
-                    }
-                    Section {
-                        text: "CORRECT AT CURRENT FREQUENCY"
-                    }
-                    RowLayout {
-                        Tool {
-                            Layout.fillWidth: true
-                            text: "I hear a peak"
-                            onClicked: panel.host.act("tonePeak")
-                        }
-                        Tool {
-                            Layout.fillWidth: true
-                            text: "I hear a dip"
-                            onClicked: panel.host.act("toneDip")
-                        }
-                    }
-                }
-                ColumnLayout {
-                    id: fit
-                    Layout.fillWidth: true
-                    visible: panel.page === "AutoEQ"
-                    enabled: !panel.s.locked
-                    property string mode: modeChoice.currentText
-                    property var args: ({
-                            mode: mode,
-                            minimum: low.number,
-                            maximum: high.number,
-                            maxBoost: boost.number,
-                            maxBands: count.number
-                        })
-                    Section {
-                        text: "CORRECTION MODE"
-                    }
-                    Choice {
-                        id: modeChoice
-                        model: ["Traditional", "Precise"]
-                    }
-                    Detail {
-                        text: fit.mode === "Traditional" ? "Fit editable parametric bands." : "Generate a convolution impulse response."
-                    }
-                    Section {
-                        text: "CORRECTION RANGE"
-                    }
-                    RowLayout {
-                        Detail {
-                            text: "From (Hz)"
-                        }
-                        BoxNumber {
-                            id: low
-                            number: 20
-                            minimum: 20
-                            maximum: 19999
-                            integral: true
-                            onAcceptedNumber: function (n) {
-                                number = n;
+                                panel.host.setValue("trimDb", n);
                             }
                         }
                     }
                     RowLayout {
-                        Detail {
-                            text: "Through (Hz)"
+                        visible: panel.page === "Levels"
+                        Note {
+                            text: "Balance"
                         }
-                        BoxNumber {
-                            id: high
-                            number: 1000
-                            minimum: 21
-                            maximum: 20000
-                            integral: true
-                            onAcceptedNumber: function (n) {
-                                number = n;
+                        Numeric {
+                            number: panel.s.balance || 0
+                            low: -1
+                            high: 1
+                            decimals: 2
+                            onEdited: function (n) {
+                                panel.host.setValue("balance", n);
                             }
                         }
                     }
+                    PanelKit.Switch {
+                        visible: panel.page === "Levels"
+                        text: "Automatic headroom"
+                        checked: !!panel.s.ahr
+                        onClicked: panel.host.setValue("ahr", checked)
+                    }
                     RowLayout {
-                        Detail {
-                            text: "Maximum boost (dB)"
+                        visible: panel.page === "Tilt"
+                        Note {
+                            text: "Slope (dB/oct)"
                         }
-                        BoxNumber {
-                            id: boost
-                            number: 6
-                            minimum: 0
-                            maximum: 24
-                            onAcceptedNumber: function (n) {
-                                number = n;
+                        Numeric {
+                            number: panel.s.tiltDbOct || 0
+                            low: -3
+                            high: 3
+                            decimals: 2
+                            onEdited: function (n) {
+                                panel.host.setValue("tiltDbOct", n);
                             }
                         }
                     }
-                    RowLayout {
-                        visible: fit.mode === 'Traditional'
-                        Detail {
-                            text: "Band limit"
-                        }
-                        BoxNumber {
-                            id: count
-                            number: 8
-                            minimum: 1
-                            maximum: 32
-                            integral: true
-                            onAcceptedNumber: function (n) {
-                                number = n;
-                            }
-                        }
+                    PanelKit.Switch {
+                        visible: panel.page === "Tilt"
+                        text: "Exclude midrange"
+                        checked: !!panel.s.excludeMidrange
+                        onClicked: panel.host.setValue("excludeMidrange", checked)
                     }
-                    RowLayout {
-                        Tool {
-                            text: "Preview fit"
-                            enabled: !!panel.s.measurementName && high.number > low.number
-                            onClicked: panel.host.act('previewAutoEq', fit.args)
-                        }
-                        Tool {
-                            text: "Apply fit"
-                            strong: true
-                            enabled: !!panel.s.measurementName && high.number > low.number
-                            onClicked: panel.host.act('autoEq', fit.args)
-                        }
-                    }
-                    Detail {
-                        visible: !panel.s.measurementName || !!panel.s.fitInfo
-                        text: panel.s.measurementName ? (panel.s.fitInfo || "") : "Import or select a measurement to fit a correction."
-                    }
-                    Tool {
-                        text: "Personalize by ear"
-                        glyph: "tone"
-                        quiet: true
-                        onClicked: panel.selectPage('Tone generator')
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: panel.page === "Display"
-                    Toggle {
+                    PanelKit.Switch {
+                        visible: panel.page === "Display"
                         text: "Show headphone curve"
                         checked: panel.s.displayMeasured !== false
-                        onClicked: panel.host.setValue('displayMeasured', checked)
+                        onClicked: panel.host.setValue("displayMeasured", checked)
                     }
-                    Toggle {
-                        text: "Show original response"
+                    PanelKit.Switch {
+                        visible: panel.page === "Display"
+                        text: "Overlay original response"
                         checked: !!panel.s.displayOriginal
-                        onClicked: panel.host.setValue('displayOriginal', checked)
+                        onClicked: panel.host.setValue("displayOriginal", checked)
                     }
-                    Toggle {
+                    PanelKit.Switch {
+                        visible: panel.page === "Display"
                         text: "Show preference bounds"
                         checked: panel.s.displayBounds !== false
-                        onClicked: panel.host.setValue('displayBounds', checked)
+                        onClicked: panel.host.setValue("displayBounds", checked)
                     }
                     RowLayout {
-                        Detail {
-                            text: "Vertical offset (dB)"
+                        visible: panel.page === "Display"
+                        Note {
+                            text: "Vertical offset"
                         }
-                        BoxNumber {
-                            Layout.maximumWidth: 85
+                        Numeric {
                             number: panel.s.curveOffset || 0
-                            minimum: -30
-                            maximum: 30
-                            onAcceptedNumber: function (n) {
+                            low: -30
+                            high: 30
+                            decimals: 1
+                            unit: "dB"
+                            onEdited: function (n) {
                                 panel.host.setValue("curveOffset", n);
                             }
                         }
@@ -714,7 +674,29 @@ Popup {
                 }
             }
         }
+        DropArea {
+            anchors.fill: parent
+            enabled: panel.page === "Convolution" && !panel.s.locked
+            onDropped: function (e) {
+                if (e.hasUrls && e.urls.length) {
+                    panel.host.act("loadIr", e.urls[0].toString());
+                    e.acceptProposedAction();
+                }
+            }
+        }
     }
-    onClosed: if (s.compareHeld)
-        host.setValue("compareHeld", false)
+    Connections {
+        target: studio
+        function onStatusChanged() {
+            if (panel.fitRequested && studio.status === "AutoEQ applied") {
+                panel.fitRequested = false;
+                panel.fitApplied = true;
+            }
+        }
+    }
+    onClosed: {
+        preview.stop();
+        if (s.compareHeld)
+            host.setValue("compareHeld", false);
+    }
 }

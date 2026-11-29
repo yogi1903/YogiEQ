@@ -10,10 +10,27 @@ Item {
     readonly property var bands: s.bands || []
     readonly property int selected: s.selected === undefined ? -1 : s.selected
     readonly property real span: Math.max(3, s.zoomDb || 15)
-    property real chartLeft: 42
-    property real chartRight: width - 20
-    property real chartTop: 18
-    property real chartBottom: height - 34
+    property real chartLeft: 1
+    property real chartRight: width - 1
+    property real chartTop: 1
+    property real chartBottom: height - 27
+    readonly property bool hasMeasurement: !!s.measurementName
+    readonly property bool measurementVisible: hasMeasurement && s.displayMeasured !== false
+    readonly property bool toneOpen: host.toneOpen === true
+    property bool individualCurve: false
+    readonly property real editorBaseX: toneOpen ? width * 0.146 : (width - editor.width) / 2
+    readonly property real editorBaseY: height - editor.height - (toneOpen ? 130 : 39)
+    readonly property bool showToneCursor: !!s.tone
+    readonly property var spectrum: s.spectrumEnabled !== false ? (s.spectrumDb || []) : []
+    onIndividualCurveChanged: grid.requestPaint()
+    onSpectrumChanged: spectrumCanvas.requestPaint()
+    function bandY(index) {
+        var b = bands[index];
+        return Math.max(chartTop + 4, Math.min(chartBottom, ypos(b.gain)));
+    }
+    function axisFrequency(f) {
+        return f >= 1000 ? (f / 1000).toFixed(2) + " kHz" : Math.round(f) + " Hz";
+    }
     property int hoveredBand: -1
     property var lines: []
     property bool showEditor: true
@@ -34,7 +51,7 @@ Item {
     function at(x, y) {
         var closest = -1, best = 14 * 14;
         for (var i = 0; i < bands.length; i++) {
-            var b = bands[i], dx = x - xpos(b.frequency), dy = y - ypos(b.gain);
+            var b = bands[i], dx = x - xpos(b.frequency), dy = y - bandY(i);
             var d = dx * dx + dy * dy;
             if (d < best) {
                 best = d;
@@ -76,7 +93,34 @@ Item {
     onHeightChanged: debounce.restart()
     Rectangle {
         anchors.fill: parent
-        color: "#101419"
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#0d1117" }
+            GradientStop { position: 1; color: "#080c10" }
+        }
+    }
+    Canvas {
+        id: spectrumCanvas
+        anchors.fill: parent
+        onPaint: {
+            var p = getContext("2d");
+            p.reset();
+            var a = g.spectrum;
+            if (!a || a.length < 2) return;
+            var bottom = height - 1, w = g.chartRight - g.chartLeft;
+            p.beginPath();
+            p.moveTo(g.chartLeft, bottom);
+            for (var i = 0; i < a.length; ++i) {
+                var value = isFinite(a[i]) ? Math.max(0, Math.min(1, (a[i] + 90) / 90)) : 0;
+                p.lineTo(g.chartLeft + i * w / (a.length - 1), bottom - value * (bottom - g.chartTop) * .65);
+            }
+            p.lineTo(g.chartRight, bottom);
+            p.closePath();
+            p.fillStyle = "rgba(170,185,204,0.042)";
+            p.fill();
+            p.strokeStyle = "rgba(170,185,204,0.075)";
+            p.lineWidth = 1;
+            p.stroke();
+        }
     }
     Canvas {
         id: grid
@@ -84,131 +128,136 @@ Item {
         onPaint: {
             var p = getContext("2d");
             p.reset();
-            if (g.chartRight <= g.chartLeft || g.chartBottom <= g.chartTop)
-                return;
             var left = g.chartLeft, right = g.chartRight, top = g.chartTop, bottom = g.chartBottom;
-            function line(x, y, x2, y2, color, lw) {
-                p.lineWidth = lw;
+            if (right <= left || bottom <= top) return;
+            function line(x, y, x2, y2, color) {
+                p.lineWidth = 1;
                 p.strokeStyle = color;
                 p.beginPath();
                 p.moveTo(x, y);
                 p.lineTo(x2, y2);
                 p.stroke();
             }
-            p.font = "10px sans-serif";
-            p.textAlign = "center";
-            p.textBaseline = "top";
-            var markers = [20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000];
-            var wide = width > 850;
-            var labelled = wide ? [20, 30, 50, 70, 100, 200, 300, 500, 700, 1000, 2000, 3000, 5000, 7000, 10000, 20000] : [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
-            for (var i = 0; i < markers.length; i++) {
-                var f = markers[i], x = g.xpos(f), major = labelled.indexOf(f) >= 0;
-                line(x, top, x, bottom, major ? "#2c333a" : "#1c2228", 1);
-                if (major) {
-                    p.fillStyle = "#8d9aa4";
-                    p.fillText(f >= 1000 ? (f / 1000) + "k" : String(f), x, bottom + 9);
-                }
+            var markers = [20,30,40,50,60,70,80,90,100,200,300,400,500,600,700,800,900,1000,
+                           2000,3000,4000,5000,6000,7000,8000,9000,10000,20000];
+            var labels = width > 820 ? [20,30,40,50,60,70,80,100,200,300,400,500,600,800,1000,2000,3000,4000,5000,6000,8000,10000,20000]
+                                    : [20,30,50,70,100,200,300,500,800,1000,2000,3000,5000,8000,10000,20000];
+            var i, x, major;
+            for (i = 1; i < markers.length - 1; ++i) {
+                x = Math.floor(g.xpos(markers[i])) + .5;
+                major = markers[i] === 100 || markers[i] === 1000 || markers[i] === 10000;
+                line(x, top, x, height - 1, major ? "rgba(161,172,189,.19)" : "rgba(155,166,183,.071)");
             }
-            var spacing = g.span <= 15 ? g.span / 3 : g.span / 4;
-            p.textAlign = "right";
-            p.textBaseline = "middle";
-            for (var v = -g.span; v <= g.span + 0.001; v += spacing) {
-                var yy = g.ypos(v);
-                line(left, yy, right, yy, Math.abs(v) < 0.01 ? "#62696d" : "#2a3137", Math.abs(v) < 0.01 ? 1.3 : 1);
-                p.fillStyle = "#8d9aa4";
-                p.fillText((v > 0 ? "+" : "") + Number(v.toFixed(1)), left - 8, yy);
+            var spacing = g.span <= 5 ? 1 : g.span <= 10 ? 2.5 : g.span <= 20 ? 5 : g.span <= 40 ? 10 : 15;
+            for (var value = -g.span; value <= g.span + .01; value += spacing) {
+                var yy = Math.floor(g.ypos(value)) + .5;
+                line(left, yy, right, yy, value === 0 ? "#50535c" : "rgba(154,167,186,.085)");
             }
-            function trace(a, color, lw, dash) {
-                if (!a || a.length < 2)
-                    return;
+            function trace(a, color, lw, dash, fill) {
+                if (!a || a.length < 2) return;
                 p.strokeStyle = color;
                 p.lineWidth = lw;
+                p.lineJoin = "round";
+                p.lineCap = "round";
                 p.setLineDash(dash || []);
                 p.beginPath();
                 var started = false;
-                for (var j = 0; j < a.length; j++) {
-                    var xx = left + (right - left) * j / (a.length - 1), val = a[j];
-                    if (val === null || !isFinite(val)) {
+                for (var j = 0; j < a.length; ++j) {
+                    if (a[j] === null || !isFinite(a[j])) {
                         started = false;
                         continue;
                     }
-                    var xy = g.ypos(val);
-                    if (started)
-                        p.lineTo(xx, xy);
-                    else {
-                        p.moveTo(xx, xy);
-                        started = true;
-                    }
+                    var xx = left + (right - left) * j / (a.length - 1);
+                    if (started) p.lineTo(xx, g.ypos(a[j]));
+                    else p.moveTo(xx, g.ypos(a[j]));
+                    started = true;
                 }
                 p.stroke();
+                if (fill) {
+                    p.lineTo(right, g.ypos(0));
+                    p.lineTo(left, g.ypos(0));
+                    p.closePath();
+                    p.fillStyle = fill; p.fill();
+                }
                 p.setLineDash([]);
             }
             p.save();
-            p.beginPath();
-            p.rect(left - 1, top - 1, right - left + 2, bottom - top + 2);
-            p.clip();
+            p.beginPath(); p.rect(left, top, right - left, height - top - 1); p.clip();
             var lower = g.lines[4] || [], upper = g.lines[5] || [];
-            if (s.displayBounds !== false && lower.length > 1 && lower.length === upper.length) {
-                p.fillStyle = "rgba(192,200,207,.17)";
+            if (g.measurementVisible && s.displayBounds !== false && lower.length > 1 && lower.length === upper.length) {
                 p.beginPath();
                 for (var j = 0; j < upper.length; j++) {
-                    var ax = left + (right - left) * j / (upper.length - 1);
-                    if (j === 0)
-                        p.moveTo(ax, g.ypos(upper[j]));
-                    else
-                        p.lineTo(ax, g.ypos(upper[j]));
+                    x = left + (right - left) * j / (upper.length - 1);
+                    if (j === 0) p.moveTo(x, g.ypos(upper[j]));
+                    else p.lineTo(x, g.ypos(upper[j]));
                 }
-                for (var jj = lower.length - 1; jj >= 0; jj--)
-                    p.lineTo(left + (right - left) * jj / (lower.length - 1), g.ypos(lower[jj]));
-                p.closePath();
-                p.fill();
+                for (var k = lower.length - 1; k >= 0; k--)
+                    p.lineTo(left + (right - left) * k / (lower.length - 1), g.ypos(lower[k]));
+                p.closePath(); p.fillStyle = "rgba(191,187,185,.37)"; p.fill();
             }
-            if (s.displayOriginal)
-                trace(g.lines[2], "#ada1d0", 1.3, [4, 3]);
-            if (s.displayMeasured !== false)
-                trace(g.lines[3], "#8fd7c0", 2);
-            if (g.selected >= 0 && g.bands.length > 1)
-                trace(g.lines[9], StudioTheme.bandColor(g.selected), 1.1);
-            trace(g.lines[8], "#c5b0ea", 1.7, [5, 4]);
-            trace(g.lines[6], "#a6bbd6", 1.3, [6, 3]);
-            if (s.convolution)
-                trace(g.lines[7], "#a6a7c4", 1.1);
-            if (s.editChannel === 'Right')
-                trace(g.lines[1], StudioTheme.teal, 2.1);
-            else {
-                var a = g.lines[0] || [], bb = g.lines[1] || [], different = false;
-                for (var c = 0; c < Math.min(a.length, bb.length); c += 4) {
-                    if (Math.abs(a[c] - bb[c]) > 0.02) {
-                        different = true;
-                        break;
-                    }
+            if (g.measurementVisible && s.displayOriginal) trace(g.lines[2], "#918ca6", 1.2);
+            trace(g.lines[6], "#a9b8d4", 1.2, [4,3]);
+            if (s.convolution) trace(g.lines[7], "#9b9bb5", 1);
+            if (g.measurementVisible) {
+                trace(g.lines[3], StudioTheme.gold, 2.2);
+            } else {
+                var a = g.lines[0] || [], b = g.lines[1] || [], split = false;
+                for (var c = 0; c < Math.min(a.length, b.length); c += 3) {
+                    if (Math.abs(a[c] - b[c]) > .02) { split = true; break; }
                 }
-                if (different)
-                    trace(bb, "#83c9ce", 1.6, [4, 3]);
-                trace(a, StudioTheme.gold, 2.25);
+                if (split && s.editChannel === "Both") trace(b, "#cc8d94", 1.3, [4,3]);
+                trace(s.editChannel === "Right" ? b : a, StudioTheme.gold, 2.2, [], "rgba(207,173,78,.032)");
             }
+            if ((g.individualCurve || g.measurementVisible) && g.selected >= 0)
+                trace(g.lines[9], StudioTheme.bandColor(g.selected), 1);
+            trace(g.lines[8], "#c5b0ea", 1.6, [5,4]);
             p.restore();
+
+            p.font = "9px monospace";
+            p.textBaseline = "middle";
+            p.textAlign = "left"; p.fillStyle = "#b5b8c1";
+            for (value = -g.span; value <= g.span + .01; value += spacing) {
+                p.fillText((value > 0 ? "+" : "") + Number(value.toFixed(1)) + " dB", left + 6, Math.max(9, g.ypos(value)));
+            }
+            for (i = 0; i < labels.length; ++i) {
+                var f = labels[i];
+                p.textAlign = i === 0 ? "left" : i === labels.length - 1 ? "right" : "center";
+                x = i === 0 ? left + 13 : i === labels.length - 1 ? right - 10 : g.xpos(f);
+                p.fillText(f >= 1000 ? (f / 1000) + "k" : String(f), x, height - 11);
+            }
+            p.strokeStyle = "#393d46"; p.lineWidth = 1;
+            p.strokeRect(.5, .5, width - 1, height - 1);
         }
     }
     Repeater {
         model: g.bands
-        delegate: Rectangle {
+        delegate: Item {
             required property int index
             required property var modelData
-            width: g.selected === index ? 18 : 14
+            readonly property bool selected: g.selected === index
+            readonly property color ink: modelData.enabled === false ? "#646b75" : StudioTheme.bandColor(index)
+            width: selected ? 17 : 11
             height: width
-            radius: width / 2
             x: g.xpos(modelData.frequency) - width / 2
-            y: Math.max(g.chartTop, Math.min(g.chartBottom, g.ypos(modelData.gain))) - height / 2
-            color: modelData.enabled === false ? StudioTheme.raised : StudioTheme.bandColor(index)
-            border.width: g.selected === index ? 2 : 1
-            border.color: g.selected === index ? StudioTheme.text : StudioTheme.background
-            Text {
+            y: g.bandY(index) - height / 2
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                visible: selected
+                color: "#222f36"
+                border.width: 1
+                border.color: Qt.lighter(parent.ink, 1.3)
+            }
+            Rectangle {
                 anchors.centerIn: parent
-                text: index + 1
-                font.pixelSize: 9
-                font.weight: Font.Bold
-                color: modelData.enabled === false ? StudioTheme.secondary : StudioTheme.background
+                width: selected ? 12 : 10
+                height: width; radius: width / 2
+                color: parent.ink
+                Text {
+                    anchors.centerIn: parent
+                    text: index + 1; font.pixelSize: index < 9 ? 7 : 5
+                    font.bold: true; color: "#15151c"
+                }
             }
         }
     }
@@ -222,31 +271,43 @@ Item {
         property real anchorX
         property real anchorY
         property bool inGesture: false
+        property bool sweeping: false
+        cursorShape: g.hoveredBand >= 0 ? (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor) : Qt.CrossCursor
         function finish() {
             if (inGesture)
                 g.host.act('endGesture');
             inGesture = false;
             dragging = -1;
+            sweeping = false;
         }
         onPressed: function (m) {
             pressedIndex = g.at(m.x, m.y);
             anchorX = m.x;
             anchorY = m.y;
             dragging = -1;
-            if (pressedIndex >= 0) {
-                g.host.setValue('selected', pressedIndex);
-                g.showEditor = true;
-            }
             if (m.button === Qt.RightButton) {
-                if (pressedIndex >= 0)
-                    nodeMenu.popup();
+                if (pressedIndex >= 0 && !s.locked) {
+                    g.host.act("deleteBand", pressedIndex);
+                    g.hoveredBand = -1;
+                }
                 return;
             }
-            if (pressedIndex >= 0 && !s.locked)
-                dragging = pressedIndex;
+            if (pressedIndex >= 0) {
+                g.host.setValue("selected", pressedIndex);
+                g.showEditor = true;
+                editor.collapsed = false;
+                if (!s.locked) dragging = pressedIndex;
+            } else if (g.toneOpen && !s.locked && m.y < g.chartBottom) {
+                sweeping = true;
+                g.host.setValue("toneFrequency", Math.round(g.frequency(m.x)));
+            }
         }
         onPositionChanged: function (m) {
-            g.hoveredBand = g.at(m.x, m.y);
+            g.hoveredBand = dragging >= 0 ? dragging : g.at(m.x, m.y);
+            if (sweeping && pressed && !s.locked) {
+                g.host.setValue("toneFrequency", Math.round(g.frequency(m.x)));
+                return;
+            }
             if (dragging < 0 || !pressed || s.locked)
                 return;
             if (!inGesture && Math.abs(m.x - anchorX) + Math.abs(m.y - anchorY) < 2)
@@ -278,13 +339,13 @@ Item {
             }
         }
         onClicked: function (m) {
-            if (m.button !== Qt.LeftButton || pressedIndex >= 0 || s.locked || m.x < g.chartLeft || m.x > g.chartRight)
+            if (g.toneOpen || m.button !== Qt.LeftButton || pressedIndex >= 0 || s.locked || m.x < g.chartLeft || m.x > g.chartRight)
                 return;
-            var values = g.lines[s.editChannel === "Right" ? 1 : 0] || [];
+            var values = g.lines[g.measurementVisible ? 3 : (s.editChannel === "Right" ? 1 : 0)] || [];
             var idx = Math.round((m.x - g.chartLeft) / (g.chartRight - g.chartLeft) * (values.length - 1));
             if (idx >= 0 && idx < values.length && Math.abs(m.y - g.ypos(values[idx])) < 4) {
                 lineClick.frequency = Math.round(g.frequency(m.x));
-                lineClick.gain = Math.round(g.gain(m.y) * 10) / 10;
+                lineClick.gain = g.measurementVisible ? 0 : Math.round(g.gain(m.y) * 10) / 10;
                 lineClick.restart();
             }
         }
@@ -315,44 +376,160 @@ Item {
             } else
                 w.accepted = false;
         }
-        Menu {
-            id: nodeMenu
-            MenuItem {
-                text: "Delete band"
-                enabled: !s.locked
-                onTriggered: g.host.act('deleteBand', surface.pressedIndex)
+    }
+
+    Canvas {
+        id: guides
+        anchors.fill: parent
+        readonly property int node: g.hoveredBand < g.bands.length ? g.hoveredBand : -1
+        readonly property real cx: node >= 0 ? g.xpos(g.bands[node].frequency) : -1
+        readonly property real cy: node >= 0 ? g.bandY(node) : -1
+        readonly property real toneX: g.showToneCursor ? g.xpos(g.s.toneFrequency || 1000) : -1
+        onCxChanged: requestPaint()
+        onCyChanged: requestPaint()
+        onToneXChanged: requestPaint()
+        onPaint: {
+            var p = getContext("2d");
+            p.reset();
+            if (node >= 0) {
+                p.strokeStyle = "rgba(187,194,205,.50)";
+                p.setLineDash([3,4]); p.lineWidth = 1;
+                p.beginPath();
+                p.moveTo(cx, 1); p.lineTo(cx, height - 1);
+                p.moveTo(1, cy); p.lineTo(width - 1, cy);
+                p.stroke();
+            }
+            if (toneX >= 0) {
+                p.strokeStyle = "#65969d"; p.setLineDash([3,4]); p.lineWidth = 1;
+                p.beginPath(); p.moveTo(toneX, 1); p.lineTo(toneX, height - 1); p.stroke();
             }
         }
     }
     Rectangle {
-        visible: g.hoveredBand >= 0 && g.hoveredBand < g.bands.length && !surface.pressed
-        x: Math.max(g.chartLeft, Math.min(g.chartRight - width, surface.mouseX + 12))
-        y: Math.max(g.chartTop, Math.min(g.chartBottom - height, surface.mouseY - 30))
-        width: tip.implicitWidth + 14
-        height: 22
-        radius: 4
-        color: StudioTheme.raised
-        border.color: StudioTheme.line
+        visible: guides.node >= 0
+        x: Math.max(2, Math.min(parent.width - width - 2, guides.cx + 13))
+        y: Math.max(2, Math.min(parent.height - height, guides.cy - height - 10))
+        width: tip.implicitWidth + 15; height: 23; radius: 5
+        color: "#151a22"; border.color: "#444954"
         Text {
             id: tip
             anchors.centerIn: parent
-            color: StudioTheme.text
-            font.pixelSize: 10
+            color: "#e1e6ed"; font.pixelSize: 10; font.family: "monospace"; font.bold: true
             text: {
-                var b = g.bands[g.hoveredBand];
-                return b ? StudioTheme.hz(b.frequency) + "   " + StudioTheme.db(b.gain) + " dB   Q " + Number(b.q).toFixed(2) : "";
+                var b = g.bands[guides.node];
+                return b ? g.axisFrequency(b.frequency) + "  " + Number(b.gain).toFixed(1) + " dB  Q " + Number(b.q).toFixed(2) : "";
             }
         }
     }
+    Rectangle {
+        objectName: "toneCursor"
+        visible: g.showToneCursor
+        x: Math.max(2, Math.min(parent.width - width - 2, guides.toneX - width / 2))
+        y: 48; height: 23; width: toneText.implicitWidth + 16
+        radius: 5; color: "#131923"; border.color: "#46747b"
+        Text {
+            id: toneText
+            anchors.centerIn: parent
+            text: g.axisFrequency(s.toneFrequency || 1000) + "  " + (s.toneWave || "Sine")
+            color: "#dfe9ee"; font.pixelSize: 11; font.family: "monospace"; font.bold: true
+        }
+    }
+    component RoundButton: AbstractButton {
+        id: button
+        required property string iconName
+        required property string hint
+        property bool lit: false
+        width: 24; height: 24
+        hoverEnabled: true
+        Accessible.name: hint
+        ToolTip.visible: hovered
+        ToolTip.text: hint
+        ToolTip.delay: 550
+        background: Rectangle {
+            radius: width / 2
+            gradient: Gradient {
+                GradientStop { position: 0; color: button.lit ? StudioTheme.gold : button.hovered ? "#2c3440" : "#1c222c" }
+                GradientStop { position: 1; color: button.lit ? Qt.darker(StudioTheme.gold, 1.12) : "#11161e" }
+            }
+        }
+        contentItem: Item {
+            Glyph { anchors.centerIn: parent; width: 15; height: 15; symbol: button.iconName; ink: button.lit ? "#1b190e" : "#a6acb7" }
+        }
+    }
+    Row {
+        anchors.right: parent.right; anchors.top: parent.top
+        anchors.rightMargin: 9; anchors.topMargin: 9; spacing: 4
+        RoundButton { iconName: "peq"; hint: "Selected band response"; lit: g.individualCurve; onClicked: g.individualCurve = !g.individualCurve }
+        RoundButton { iconName: "plus"; hint: "Zoom in"; onClicked: g.zoom(true) }
+        RoundButton { iconName: "minus"; hint: "Zoom out"; onClicked: g.zoom(false) }
+        RoundButton { iconName: "bars"; hint: "Spectrum analyzer"; lit: s.spectrumEnabled !== false; onClicked: g.host.setValue("spectrumEnabled", !lit) }
+        RoundButton { iconName: "down"; hint: "Graph display settings"; onClicked: g.host.openPage("Display") }
+    }
+
+    Rectangle {
+        id: measurementPill
+        visible: g.hasMeasurement
+        x: 43; y: 9
+        width: Math.min(g.width - 210, measureControls.implicitWidth + 14); height: 31; radius: 16
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#222733" }
+            GradientStop { position: 1; color: "#171b25" }
+        }
+        Row {
+            id: measureControls
+            anchors.centerIn: parent; spacing: 4
+            Item {
+                width: 20; height: 24
+                Accessible.role: Accessible.Slider
+                Accessible.name: "Measurement vertical offset"
+                Rectangle {
+                    anchors.centerIn: parent; width: 19; height: 19; radius: width / 2
+                    color: "#151b26"; rotation: Math.max(-135, Math.min(135, (s.curveOffset || 0) * 3.75))
+                    Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 2; width: 1; height: 8; color: "#c9bde8" }
+                }
+                MouseArea {
+                    anchors.fill: parent; enabled: !s.locked
+                    cursorShape: Qt.SizeVerCursor
+                    property real previousY
+                    property real offset
+                    onPressed: function(m) { previousY = m.y; offset = s.curveOffset || 0; g.host.act("beginGesture"); }
+                    onPositionChanged: function(m) {
+                        if (!pressed) return;
+                        offset = Math.max(-36, Math.min(36, offset + (previousY - m.y) * ((m.modifiers & Qt.ShiftModifier) ? .012 : .12)));
+                        previousY = m.y; g.host.setValue("curveOffset", Math.round(offset * 100) / 100);
+                    }
+                    onReleased: g.host.act("endGesture")
+                    onCanceled: g.host.act("endGesture")
+                    onDoubleClicked: g.host.setValue("curveOffset", 0)
+                    onWheel: function(w) { g.host.setValue("curveOffset", (s.curveOffset || 0) + Math.sign(w.angleDelta.y) * ((w.modifiers & Qt.ShiftModifier) ? .1 : .5)); w.accepted = true; }
+                    ToolTip.visible: containsMouse || pressed
+                    ToolTip.text: "Vertical offset " + StudioTheme.db(s.curveOffset || 0) + " dB"
+                    ToolTip.delay: 550
+                    hoverEnabled: true
+                }
+            }
+            Text {
+                width: Math.min(implicitWidth + 6, 315, Math.max(30, g.width - 390))
+                anchors.verticalCenter: parent.verticalCenter
+                text: s.measurementName || ""; color: "#b5a9e1"; elide: Text.ElideRight
+                font.pixelSize: 10; font.family: "monospace"; font.bold: true
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: g.host.editMeasurement() }
+            }
+            RoundButton { iconName: "eye"; hint: "Show headphone curve"; lit: g.measurementVisible; onClicked: g.host.setValue("displayMeasured", !lit) }
+            RoundButton { iconName: "tone"; hint: "Overlay original response"; lit: !!s.displayOriginal; onClicked: g.host.setValue("displayOriginal", !lit) }
+            RoundButton { iconName: "waves"; hint: "Show preference bounds"; lit: s.displayBounds !== false; onClicked: g.host.setValue("displayBounds", !lit) }
+            RoundButton { iconName: "close"; hint: "Remove measurement"; enabled: !s.locked; onClicked: g.host.act("removeMeasurement") }
+        }
+    }
     BandEditor {
+        id: editor
         host: g.host
         visible: g.showEditor && g.selected >= 0 && g.selected < g.bands.length
-        x: Math.max(0, Math.min(parent.width - width, (parent.width - width) / 2 + g.editorDX))
-        y: Math.max(0, Math.min(parent.height - height, parent.height - height - 38 + g.editorDY))
-        onMoved: function (dx, dy) {
-            g.editorDX = x + dx - (parent.width - width) / 2;
-            g.editorDY = y + dy - (parent.height - height - 38);
+        x: Math.max(0, Math.min(parent.width - width, g.editorBaseX + g.editorDX))
+        y: Math.max(8, Math.min(parent.height - height, g.editorBaseY + g.editorDY))
+        onMoved: function(dx, dy) {
+            g.editorDX = x + dx - g.editorBaseX;
+            g.editorDY = y + dy - g.editorBaseY;
         }
-        onHideRequested: g.showEditor = false
     }
 }

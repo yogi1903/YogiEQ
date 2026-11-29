@@ -195,7 +195,8 @@ void Studio::command(QString action, QVariant value) {
             if (action.startsWith("tone")) {
                 double hz = doc["toneFrequency"].toDouble();
                 b["frequency"] = hz;
-                b["q"] = hz >= 10000 ? 7. : 5.;
+                b["q"] = args.value("broad").toBool() ? 1.4 : hz >= 10000 ? 7. : 5.;
+                b.remove("broad");
                 b["gain"] = action == "tonePeak" ? -4. : 4.;
                 if (doc["toneChannel"] != "Both")
                     b["channel"] = doc["toneChannel"];

@@ -30,6 +30,67 @@ Canvas {
             p.stroke();
         }
         switch (symbol) {
+        case "list":
+            for (var j = 0; j < 3; ++j) {
+                p.fillRect(2, 5 + 6*j, 2.5, 2);
+                path([8, 6 + 6*j, 21, 6 + 6*j]);
+            }
+            break;
+        case "pinWindow":
+            path([3, 4, 21, 4, 21, 16, 3, 16, 3, 4]);
+            path([12, 21, 12, 8, 8, 12]);
+            path([12, 8, 16, 12]);
+            break;
+        case "night":
+            p.beginPath();
+            p.moveTo(19.8, 16);
+            p.bezierCurveTo(11, 21, 3, 12, 8.5, 3);
+            p.bezierCurveTo(-1, 8, 3, 22, 13, 22);
+            p.bezierCurveTo(17, 22, 20, 20, 21.5, 16);
+            p.closePath(); p.fill();
+            break;
+        case "gear":
+            for (var j = 0; j < 8; ++j) {
+                var a = j*Math.PI/4, c = Math.cos(a), s = Math.sin(a);
+                path([12+7*c,12+7*s,12+10*c,12+10*s]);
+            }
+            circle(12, 12, 6.7); circle(12, 12, 2.5);
+            break;
+        case "diagnostics":
+            p.strokeRect(6, 7, 12, 13);
+            path([8, 7, 8, 4, 10, 3]); path([16, 7, 16, 4, 14, 3]);
+            for (var j = 0; j < 3; ++j) {
+                path([3, 9+j*4, 6, 9+j*4]); path([18, 9+j*4, 21, 9+j*4]);
+            }
+            path([12, 9, 12, 17]);
+            break;
+        case "maximize":
+            p.strokeRect(5, 5, 14, 14); break;
+        case "restore":
+            p.strokeRect(4, 8, 12, 12);
+            path([8, 7, 8, 4, 20, 4, 20, 15, 17, 15]); break;
+        case "refresh":
+            p.beginPath(); p.arc(12, 12, 7.6, .3, 5.4); p.stroke();
+            path([18, 3, 18, 9, 12, 9]); break;
+        case "eye":
+            p.beginPath(); p.moveTo(2,12); p.bezierCurveTo(8,3,16,3,22,12);
+            p.bezierCurveTo(16,21,8,21,2,12);p.stroke();circle(12,12,3.2);break;
+        case "waves":
+            for (var j=0;j<2;j++) {
+                p.beginPath();p.moveTo(2,10+j*5);
+                p.bezierCurveTo(8,3+j*5,14,17+j*5,22,8+j*5);p.stroke();
+            }break;
+        case "device":
+            p.strokeRect(6, 2.5, 12, 19);
+            circle(12, 15, 3); circle(12, 7, 1); break;
+        case "import":
+            path([6, 3, 14, 3, 19, 8, 19, 21, 6, 21, 6, 3]);
+            path([14, 3, 14, 8, 19, 8]);
+            path([12, 10, 12, 16, 9.5, 13.5]);path([12,16,14.5,13.5]);
+            break;
+        case "export":
+            path([13, 5, 4, 5, 4, 20, 19, 20, 19, 11]);
+            path([10, 14, 20, 4, 15, 4]);path([20,4,20,9]);break;
         case "logo":
             p.lineWidth = 3.4;
             path([2, 15, 6, 15, 9, 6, 13, 19, 16, 10, 19, 13, 22, 13]);
