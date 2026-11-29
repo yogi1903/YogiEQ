@@ -12,6 +12,8 @@ The Debian package targets Ubuntu 24.04 x86-64. It installs the desktop app, its
 
 If the app reports the device busy while using PipeWire, stop playback on the physical output and allow the desktop sound server to suspend it. For shared output, select a specific hardware card to open its ALSA mixing PCM. For the system default, the host uses `pactl` and the ALSA Pulse plugin to identify and pin the physical PulseAudio or PipeWire sink. If the default points back to YogiEQ, select a physical card first. The direct `yogieq` PCM and audio host run under the same login. Restart affected players after installation so they refresh their enumerated outputs.
 
+The **System default mixer** entry always uses shared playback. Choose a physical ALSA device for exclusive playback or bit-perfect bypass testing.
+
 To remove YogiEQ, run `sudo apt remove yogieq` and start a new login session to refresh PipeWire's device list.
 
 ## Build the package

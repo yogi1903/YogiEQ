@@ -8,6 +8,7 @@ Item {
     property bool general: false
     readonly property var s: host.s
     property string chosen: ""
+    readonly property bool systemMixerOnly: Qt.platform.os === "linux" && chosen === "default"
     property bool shared: false
     property int bits: 0
     property int latency: 30
@@ -22,8 +23,8 @@ Item {
     function load(id) {
         chosen = id;
         var options = (s.deviceOptions || {})[id] || {};
-        shared = options.shared === undefined ? (id === s.device && !!s.shared) : !!options.shared;
-        bits = Number(options.bits === undefined ? (s.bits || 0) : options.bits);
+        shared = systemMixerOnly || (options.shared === undefined ? (id === s.device && !!s.shared) : !!options.shared);
+        bits = systemMixerOnly ? 0 : Number(options.bits === undefined ? (s.bits || 0) : options.bits);
         latency = Number(options.latencyMs || s.latencyMs || 30);
         hold = Number(options.holdSeconds === undefined ? (s.holdSeconds || 0) : options.holdSeconds);
         period = String(options.period || s.period || "Auto");
@@ -57,7 +58,7 @@ Item {
                 color: "#171d26"
             }
         }
-        border.color: activeFocus ? "#e3c360" : "#2a3039"
+        border.color: activeFocus ? StudioTheme.accent : "#2a3039"
         Accessible.role: Accessible.Button
         Accessible.name: label
         Accessible.onPressAction: activated()
@@ -132,6 +133,7 @@ Item {
                     trailing: true
                     text: Qt.platform.os === "windows" ? "Windows Mixer Output" : "System Mixer Output"
                     checked: pane.shared
+                    enabled: !pane.systemMixerOnly
                     onClicked: pane.shared = checked
                 }
                 Section {

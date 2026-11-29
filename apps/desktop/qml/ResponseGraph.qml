@@ -94,8 +94,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#0d1117" }
-            GradientStop { position: 1; color: "#080c10" }
+            GradientStop { position: 0; color: "#1a1e31" }
+            GradientStop { position: 1; color: "#0f1220" }
         }
     }
     Canvas {
@@ -199,14 +199,14 @@ Item {
             trace(g.lines[6], "#a9b8d4", 1.2, [4,3]);
             if (s.convolution) trace(g.lines[7], "#9b9bb5", 1);
             if (g.measurementVisible) {
-                trace(g.lines[3], StudioTheme.gold, 2.2);
+                trace(g.lines[3], StudioTheme.accent, 2.2);
             } else {
                 var a = g.lines[0] || [], b = g.lines[1] || [], split = false;
                 for (var c = 0; c < Math.min(a.length, b.length); c += 3) {
                     if (Math.abs(a[c] - b[c]) > .02) { split = true; break; }
                 }
                 if (split && s.editChannel === "Both") trace(b, "#cc8d94", 1.3, [4,3]);
-                trace(s.editChannel === "Right" ? b : a, StudioTheme.gold, 2.2, [], "rgba(207,173,78,.032)");
+                trace(s.editChannel === "Right" ? b : a, StudioTheme.accent, 2.2, [], "rgba(165,168,255,.12)");
             }
             if ((g.individualCurve || g.measurementVisible) && g.selected >= 0)
                 trace(g.lines[9], StudioTheme.bandColor(g.selected), 1);
@@ -448,8 +448,8 @@ Item {
         background: Rectangle {
             radius: width / 2
             gradient: Gradient {
-                GradientStop { position: 0; color: button.lit ? StudioTheme.gold : button.hovered ? "#2c3440" : "#1c222c" }
-                GradientStop { position: 1; color: button.lit ? Qt.darker(StudioTheme.gold, 1.12) : "#11161e" }
+                GradientStop { position: 0; color: button.lit ? StudioTheme.accent : button.hovered ? "#2c3440" : "#1c222c" }
+                GradientStop { position: 1; color: button.lit ? Qt.darker(StudioTheme.accent, 1.12) : "#11161e" }
             }
         }
         contentItem: Item {

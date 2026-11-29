@@ -31,7 +31,7 @@ Rectangle {
                 onClicked: seg.chosen(modelData)
                 background: Rectangle {
                     radius: height / 2
-                    color: option.checked ? (seg.subtle ? "#312b1c" : "#d7b342") : option.hovered ? "#222a33" : "transparent"
+                    color: option.checked ? (seg.subtle ? "#2d3350" : StudioTheme.accent) : option.hovered ? "#222a33" : "transparent"
                     border.color: option.visualFocus ? "#e9d37d" : option.checked && seg.subtle ? "#776533" : "transparent"
                 }
                 contentItem: Text {

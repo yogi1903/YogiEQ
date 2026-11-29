@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QDebug>
+#include <QFile>
 #include <cmath>
 #define CHECK(c)                                                                                         \
     do {                                                                                                 \
@@ -96,5 +97,22 @@ int main(int argc, char** argv) {
         Studio restarted(false);
         CHECK(!restarted.value("recordAudio").toBool());
     }
+#ifdef Q_OS_LINUX
+    s.command("configureDevice", QVariantMap{{"device", "default"}, {"shared", false}, {"bits", 24}});
+    CHECK(s.value("device") == "default");
+    CHECK(s.value("shared").toBool());
+    CHECK(s.value("bits").toInt() == 0);
+    s.command("configureDevice", QVariantMap{{"device", "hw:CARD=Example,DEV=0"}});
+    CHECK(!s.value("shared").toBool());
+    {
+        QFile legacy(tmp.filePath("session.json"));
+        CHECK(legacy.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        CHECK(legacy.write(R"({"device":"default","shared":false,"bits":24})") > 0);
+        legacy.close();
+        Studio upgraded(false);
+        CHECK(upgraded.value("shared").toBool());
+        CHECK(upgraded.value("bits").toInt() == 0);
+    }
+#endif
     return 0;
 }

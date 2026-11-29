@@ -13,7 +13,7 @@ Item {
     readonly property bool locked: !!s.locked
     readonly property bool upsampling: !!s.upsampleTier && s.upsampleTier !== "Off"
     readonly property real rackScale: Math.min(1, width / 1326)
-    readonly property color gold: "#dbb238"
+    readonly property color accent: StudioTheme.accent
     readonly property color cyan: "#60a5ac"
     implicitHeight: Math.round(133 * rackScale)
     function toggleTonePanel() {
@@ -111,7 +111,7 @@ Item {
                                     text: modelData === "Both" ? "Linked" : modelData[0]
                                     hint: "Edit " + modelData.toLowerCase() + " channels"
                                     enabled: !strip.locked
-                                    face: selected ? strip.gold : "#090c10"
+                                    face: selected ? strip.accent : "#090c10"
                                     edge: selected ? "#c9a736" : "#090c10"
                                     ink: selected ? "#17150c" : "#a9b3bf"
                                     onClicked: strip.host.setValue("editChannel",modelData)
@@ -154,8 +154,8 @@ Item {
                     RackButton {
                         x: 132; y: 18; width: 31; height: 17
                         round: true
-                        face: strip.upsampling ? "#7f682a" : "#080b10"
-                        edge: strip.upsampling ? strip.gold : "#151b24"
+                        face: strip.upsampling ? "#434b78" : "#080b10"
+                        edge: strip.upsampling ? strip.accent : "#151b24"
                         enabled: !strip.locked
                         hint: strip.upsampling ? "Disable upsampling" : "Enable upsampling"
                         onClicked: strip.switchUpsampling()
@@ -163,7 +163,7 @@ Item {
                             width: 12; height: 12; radius: 6
                             x: strip.upsampling ? parent.width - width - 3 : 3
                             anchors.verticalCenter: parent.verticalCenter
-                            color: strip.upsampling ? strip.gold : "#222934"
+                            color: strip.upsampling ? strip.accent : "#222934"
                         }
                     }
                     RackButton {
@@ -175,9 +175,9 @@ Item {
                         iconName: "import"
                         iconSize: 13
                         trailingArrow: true
-                        face: strip.s.convolution ? "#332d1c" : "#1c1e1f"
+                        face: strip.s.convolution ? "#2d3350" : "#1a1e2b"
                         edge: "transparent"
-                        ink: "#ddbc5e"
+                        ink: strip.accent
                         hint: "Convolution settings. Drop a WAV or ZIP impulse here."
                         onClicked: strip.displayModule("Convolution",this)
                         Canvas {
@@ -185,7 +185,7 @@ Item {
                             onPaint: {
                                 var p=getContext("2d")
                                 p.reset()
-                                p.strokeStyle="#9e8031"
+                                p.strokeStyle="#666fb2"
                                 p.lineWidth=1.2
                                 p.setLineDash([3,2])
                                 p.beginPath()
@@ -220,8 +220,8 @@ Item {
                         text: "A/B"
                         hint: "Hold to audition reference"
                         face: strip.s.compareHeld ? "#947831" : "#1e2530"
-                        ink: strip.s.compareHeld ? "#fff4b9" : "#e7eaf0"
-                        edge: strip.s.compareHeld ? strip.gold : "#232936"
+                        ink: strip.s.compareHeld ? "#e0e1ff" : "#e7eaf0"
+                        edge: strip.s.compareHeld ? strip.accent : "#232936"
                         enabled: !strip.locked && !strip.s.bypass
                         onPressed: strip.host.setValue("compareHeld",true)
                         onReleased: strip.host.setValue("compareHeld",false)
@@ -257,8 +257,8 @@ Item {
                         enabled: !strip.locked
                         face: strip.s.match ? "#332d21" : "#080c11"
                         edge: strip.s.match ? "#b5973d" : "#202631"
-                        ink: strip.s.match ? "#e2c365" : "#aab3bd"
-                        indicatorInk: strip.s.match ? strip.gold : "#3b414a"
+                        ink: strip.s.match ? strip.accent : "#aab3bd"
+                        indicatorInk: strip.s.match ? strip.accent : "#3b414a"
                         onClicked: strip.host.setValue("match",!strip.s.match)
                     }
                     Digital {
@@ -347,7 +347,7 @@ Item {
                                 x: 5; width: (parent.width-10)*volume.position
                                 height: 3; radius: 1.5
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: "#a0842c"
+                                color: "#7b84cb"
                             }
                         }
                         Row {
@@ -359,11 +359,11 @@ Item {
                             x: (parent.width-15)*volume.position-2
                             anchors.verticalCenter: parent.verticalCenter
                             width: 20; height: width; radius: width/2
-                            color: "#514733"
-                            border.color: volume.activeFocus ? "#f6cf54" : "#39362c"
+                            color: "#42496d"
+                            border.color: volume.activeFocus ? strip.accent : "#363c56"
                             Rectangle {
                                 anchors.centerIn: parent; width: 13; height: 13; radius: 7
-                                color: "#ecd68d"
+                                color: strip.accent
                             }
                         }
                         MouseArea {
@@ -413,20 +413,16 @@ Item {
                         x: 0; y: 9; width: 36; height: width; round: true
                         face: strip.tonePanelVisible || strip.s.tone ? "#83c6cd" : strip.cyan
                         edge: "#75b3b9"; ink: "#112629"
-                        iconName: "search"; iconSize: 20
+                        iconName: "tone"; iconSize: 20
                         hint: "By-ear tone generator"
                         enabled: !strip.locked
                         onClicked: strip.toggleTonePanel()
-                        Glyph {
-                            x: 10; y: 11; width: 11; height: 11
-                            symbol: "tone"; ink: "#10292d"
-                        }
                     }
                     RackButton {
                         x: 0; y: 53; width: 36; height: width; round: true
                         text: "AHR"; labelSize: 9
-                        face: strip.s.ahr ? strip.gold : "#202630"
-                        edge: strip.s.ahr ? "#d6b642" : "#222935"
+                        face: strip.s.ahr ? strip.accent : "#202630"
+                        edge: strip.s.ahr ? strip.accent : "#222935"
                         ink: strip.s.ahr ? "#1a1710" : "#acb5c2"
                         enabled: !strip.locked
                         hint: "Automatic headroom"
@@ -441,10 +437,10 @@ Item {
                             width: 96; height: 36
                             round: true; dotted: true
                             text: modelData.toUpperCase(); labelSize: 11; tracking: 1
-                            ink: selected ? "#ead094" : "#b1b9c5"
-                            indicatorInk: selected ? strip.gold : "#393f49"
-                            face: selected ? "#322a1c" : "#080c11"
-                            edge: selected ? "#9d823d" : "#141a21"
+                            ink: selected ? strip.accent : "#b1b9c5"
+                            indicatorInk: selected ? strip.accent : "#393f49"
+                            face: selected ? "#2d3350" : "#080c11"
+                            edge: selected ? "#666fb2" : "#141a21"
                             hint: modelData === "mute" ? "Mute output" : "Bypass all DSP"
                             enabled: modelData === "mute" || !strip.locked
                             onClicked: strip.host.setValue(modelData,!selected)

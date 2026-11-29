@@ -15,7 +15,7 @@ ColumnLayout {
     property bool sliders: false
     property bool bandKnob: false
     property string unit: ""
-    property color accent: StudioTheme.gold
+    property color accent: StudioTheme.accent
     signal edited(real result)
     signal began
     signal ended

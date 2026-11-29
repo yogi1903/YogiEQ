@@ -201,6 +201,7 @@ void Studio::command(QString action, QVariant value) {
             doc["device"] = id;
             for (const auto& k : {"shared", "bits", "latencyMs", "holdSeconds", "period", "diagnostics"})
                 doc[k] = saved.value(k, studio::defaults().value(k));
+            normalizeOutputMode();
             if (switched && saved.contains("preset") &&
                 saved.value("preset") != doc.value("presetName")) {
                 const auto memory = saved.value("presetMemory", "Ask").toString();

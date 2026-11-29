@@ -15,7 +15,7 @@ AbstractButton {
         visible: toggle.trailing || toggle.visualFocus
         color: toggle.trailing ? "#1c232d" : "transparent"
         radius: height / 2
-        border.color: toggle.visualFocus ? "#dfc466" : "#262e39"
+        border.color: toggle.visualFocus ? StudioTheme.accent : "#262e39"
     }
     contentItem: Item {
         Rectangle {
@@ -24,14 +24,14 @@ AbstractButton {
             x: toggle.trailing ? parent.width - width - 9 : 0
             anchors.verticalCenter: parent.verticalCenter
             radius: 8
-            color: toggle.checked ? "#d2ac38" : "#0a0e13"
+            color: toggle.checked ? StudioTheme.accent : "#0a0e13"
             Rectangle {
                 x: toggle.checked ? parent.width - width - 2 : 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: 11
                 height: 11
                 radius: 6
-                color: toggle.checked ? "#fff0bc" : "#2a313b"
+                color: toggle.checked ? StudioTheme.background : "#2a313b"
             }
         }
         Text {

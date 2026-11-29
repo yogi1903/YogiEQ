@@ -95,6 +95,7 @@ class Studio final : public QObject {
     void applyDoc(QVariantMap);
     void normalizeSelection();
     void sortBands();
+    void normalizeOutputMode();
     void fit(QVariantMap, bool apply);
     void updateTargets();
 };

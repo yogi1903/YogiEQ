@@ -18,6 +18,8 @@ SIGNED_DRIVER_DIR contains Microsoft's returned signed package for this exact SY
 
 For development builds with an already installed driver, replace -DriverPackage with -AppOnly to generate an explicitly labelled app-only installer. Omitting -CertificateThumbprint leaves the application and installer unsigned. The app-only installer leaves an existing device installation in place.
 
+For a first desktop test, install the app, select your speakers or DAC in Output, and open the Tone Generator from the bottom bar. Start at low volume, enable a sine tone, and toggle or adjust an EQ band to hear the change. The virtual driver is required to process audio from another app. Its test package has separate installation instructions. [Lab driver guide](LAB-DRIVER.md)
+
 ## Alpha test-driver CI
 
 **Build Windows x64 lab driver** runs on driver and packaging changes and can be dispatched on a branch without inputs. It uploads **yogieq-windows-x64-lab-driver**. The desktop app is a separate artifact from the same revision. The lab job downloads the official SDK and WDK NuGet packages pinned to 10.0.26100.6584 and uses the Visual Studio x64 compiler, KMDF 1.31 libraries, StampInf, Inf2Cat and SignTool. Each run signs the SYS and catalogue with a short-lived disposable test certificate. The package includes the public certificate, hashes, setup helper and tester instructions. Keep these artifacts on the alpha test channel.

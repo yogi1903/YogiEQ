@@ -15,6 +15,6 @@ TextField {
     background: Rectangle {
         radius: 6
         color: "#0a0d12"
-        border.color: field.activeFocus ? "#d6b64e" : "#454c57"
+        border.color: field.activeFocus ? StudioTheme.accent : "#454c57"
     }
 }

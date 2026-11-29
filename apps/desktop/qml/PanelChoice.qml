@@ -68,7 +68,7 @@ ComboBox {
         contentItem: Text {
             text: control.textAt(index)
             font.pixelSize: 12
-            color: index === control.currentIndex ? "#e4c561" : "#dce1e8"
+            color: index === control.currentIndex ? StudioTheme.accent : "#dce1e8"
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }

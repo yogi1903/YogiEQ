@@ -43,6 +43,7 @@ Studio::Studio(bool launch, QObject* parent)
     doc["recordingDirectory"] = QDir(library.rootPath()).filePath("Taps");
     doc["tone"] = false;
     doc["compareHeld"] = false;
+    normalizeOutputMode();
     sendTimer.setSingleShot(true);
     sendTimer.setInterval(12);
     saveTimer.setSingleShot(true);
@@ -186,6 +187,14 @@ void Studio::normalizeSelection() {
     const int n = doc["bands"].toList().size();
     doc["selected"] = n ? std::clamp(doc["selected"].toInt(), 0, n - 1) : -1;
 }
+void Studio::normalizeOutputMode() {
+#ifdef Q_OS_LINUX
+    if (doc.value("device") == "default") {
+        doc["shared"] = true;
+        doc["bits"] = 0;
+    }
+#endif
+}
 void Studio::sortBands() {
     auto rows = doc["bands"].toList();
     int selected = doc["selected"].toInt();
@@ -319,8 +328,10 @@ void Studio::readHost() {
             knownDevices = ids;
             deviceList = list;
             emit devicesChanged();
-            if (!haveDevices && doc["device"].toString().isEmpty() && !list.isEmpty()) {
+            if (doc["device"].toString().isEmpty() && !list.isEmpty()) {
                 doc["device"] = list.first().toMap()["id"];
+                doc.remove("suggestedDevice");
+                normalizeOutputMode();
                 changed();
             }
         }

@@ -12,19 +12,13 @@ ApplicationWindow {
     minimumWidth: 940
     minimumHeight: 550
     visible: true
-    flags: Qt.Window | Qt.FramelessWindowHint | (pinned ? Qt.WindowStaysOnTopHint : 0)
+    flags: Qt.Window | (pinned ? Qt.WindowStaysOnTopHint : 0)
     property bool pinned: false
     property bool dimmed: false
     property bool showBands: true
     readonly property real density: Math.min(1, Math.max(.67, width / 1326))
     readonly property var graphViewport: graph
     readonly property bool toneOpen: bottomRack.toneOpen
-    function toggleMaximized() {
-        if (visibility === Window.Maximized)
-            showNormal();
-        else
-            showMaximized();
-    }
     function openMeasurements() {
         measure.show("Search", targetGroup);
     }
@@ -34,7 +28,7 @@ ApplicationWindow {
     function shortLabel(value, count) {
         return value.length > count ? value.slice(0, count - 1) + "…" : value;
     }
-    color: "transparent"
+    color: StudioTheme.surface
     font.family: Qt.platform.os === "windows" ? "Segoe UI" : "Roboto"
     font.pixelSize: 13
     palette.window: StudioTheme.surface
@@ -44,7 +38,7 @@ ApplicationWindow {
     palette.text: StudioTheme.text
     palette.button: StudioTheme.raised
     palette.buttonText: StudioTheme.text
-    palette.highlight: StudioTheme.gold
+    palette.highlight: StudioTheme.accent
     palette.highlightedText: StudioTheme.background
     palette.placeholderText: StudioTheme.muted
     readonly property var s: studio.state || ({})
@@ -120,18 +114,18 @@ ApplicationWindow {
         ToolTip.visible: hovered
         ToolTip.delay: 520
         background: Rectangle {
-            radius: height / 2
+            radius: 6
             gradient: Gradient {
                 GradientStop {
                     position: 0
-                    color: hdr.hovered ? "#333c47" : "#252b35"
+                    color: hdr.hovered ? "#39405b" : "#282e43"
                 }
                 GradientStop {
                     position: 1
-                    color: hdr.hovered ? "#29313b" : "#191e27"
+                    color: hdr.hovered ? "#303750" : "#252a3d"
                 }
             }
-            border.color: hdr.visualFocus ? StudioTheme.gold : "#252b34"
+            border.color: hdr.visualFocus ? StudioTheme.accent : "#252b34"
         }
         contentItem: RowLayout {
             spacing: 6
@@ -154,7 +148,7 @@ ApplicationWindow {
                 width: 5
                 height: 5
                 radius: 3
-                color: StudioTheme.gold
+                color: StudioTheme.accent
             }
             Tool {
                 visible: hdr.unsaved
@@ -208,7 +202,7 @@ ApplicationWindow {
                 width: 6
                 height: 6
                 radius: 3
-                color: tag.onAir ? "#e7bc49" : "#70c58a"
+                color: tag.onAir ? StudioTheme.accent : "#70c58a"
             }
             FooterText {
                 text: tag.label
@@ -216,51 +210,50 @@ ApplicationWindow {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        radius: win.visibility === Window.Maximized ? 0 : 8
-        color: "#0e1319"
-        border.width: 1
-        border.color: "#323943"
-    }
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 1
         spacing: 0
-        Item {
-            id: chrome
+        Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            MouseArea {
-                anchors.fill: parent
-                onPressed: function (mouse) {
-                    if (mouse.button === Qt.LeftButton)
-                        win.startSystemMove();
-                }
-                onDoubleClicked: win.toggleMaximized()
-            }
+            Layout.preferredHeight: 62
+            color: StudioTheme.raised
             RowLayout {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 10
-                anchors.rightMargin: 1
-                anchors.topMargin: 3
-                height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                height: 36
                 spacing: Math.round(8 * win.density)
-                Item {
-                    Layout.preferredWidth: 211 * win.density
-                    Layout.fillHeight: true
-                    Image {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 183 * win.density
-                        height: 30 * win.density
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: "GraphWorks EQ"
-                        source: "data:image/png;base64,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"
+                RowLayout {
+                    spacing: 8
+                    Layout.rightMargin: 12
+                    Rectangle {
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 7
+                        color: StudioTheme.accent
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Repeater {
+                                model: [9, 17, 12]
+                                Rectangle {
+                                    required property int modelData
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 3
+                                    height: modelData
+                                    radius: 1
+                                    color: StudioTheme.background
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: "YogiEQ"
+                        color: StudioTheme.text
+                        font.pixelSize: 19
+                        font.weight: Font.Bold
                     }
                 }
                 HeaderPill {
@@ -471,35 +464,24 @@ ApplicationWindow {
                         onClicked: win.openPage("Settings", options)
                     }
                 }
-                Row {
-                    Tool {
-                        glyph: "minus"
-                        quiet: true
-                        implicitWidth: Math.round(39 * win.density)
-                        hint: "Minimize"
-                        onClicked: win.showMinimized()
-                    }
-                    Tool {
-                        glyph: win.visibility === Window.Maximized ? "restore" : "maximize"
-                        quiet: true
-                        implicitWidth: Math.round(39 * win.density)
-                        hint: "Maximize or restore"
-                        onClicked: win.toggleMaximized()
-                    }
-                    Tool {
-                        glyph: "close"
-                        quiet: true
-                        implicitWidth: Math.round(39 * win.density)
-                        hint: "Close"
-                        onClicked: win.close()
-                    }
-                }
             }
         }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
+            BandList {
+                host: win
+                visible: win.showBands
+                Layout.preferredWidth: Math.max(234, win.width * .21)
+                Layout.fillHeight: true
+            }
+            Rectangle {
+                visible: win.showBands
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: StudioTheme.line
+            }
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -507,23 +489,8 @@ ApplicationWindow {
                     id: graph
                     host: win
                     anchors.fill: parent
-                    anchors.leftMargin: 9
-                    anchors.rightMargin: 10
-                    anchors.topMargin: 1
-                    anchors.bottomMargin: 11
+                    anchors.margins: 12
                 }
-            }
-            Rectangle {
-                visible: win.showBands
-                width: 1
-                Layout.fillHeight: true
-                color: "#343b44"
-            }
-            BandList {
-                host: win
-                visible: win.showBands
-                Layout.preferredWidth: Math.max(234, win.width * .21 - 1)
-                Layout.fillHeight: true
             }
         }
         BottomStrip {
@@ -632,22 +599,6 @@ ApplicationWindow {
         opacity: win.dimmed ? .23 : 0
         z: 8
     }
-    Repeater {
-        model: [Qt.TopEdge, Qt.BottomEdge, Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge | Qt.LeftEdge, Qt.TopEdge | Qt.RightEdge, Qt.BottomEdge | Qt.LeftEdge, Qt.BottomEdge | Qt.RightEdge]
-        delegate: MouseArea {
-            required property int modelData
-            property bool horizontalEdge: !!(modelData & (Qt.LeftEdge | Qt.RightEdge))
-            property bool verticalEdge: !!(modelData & (Qt.TopEdge | Qt.BottomEdge))
-            x: modelData & Qt.RightEdge ? win.width - width : 0
-            y: modelData & Qt.BottomEdge ? win.height - height : 0
-            width: horizontalEdge ? (verticalEdge ? 8 : 4) : win.width
-            height: verticalEdge ? (horizontalEdge ? 8 : 4) : win.height
-            z: 10
-            enabled: win.visibility !== Window.Maximized && win.visibility !== Window.FullScreen
-            cursorShape: horizontalEdge && verticalEdge ? (modelData === (Qt.TopEdge | Qt.LeftEdge) || modelData === (Qt.BottomEdge | Qt.RightEdge) ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor) : horizontalEdge ? Qt.SizeHorCursor : Qt.SizeVerCursor
-            onPressed: win.startSystemResize(modelData)
-        }
-    }
     Dialog {
         id: diagnostics
         parent: Overlay.overlay
@@ -699,7 +650,7 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.margins: 8
             color: "#551e2325"
-            border.color: StudioTheme.gold
+            border.color: StudioTheme.accent
             border.width: 2
             radius: 7
             Rectangle {
@@ -999,8 +950,8 @@ ApplicationWindow {
                     height: 14
                     radius: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    color: keepChoice.checked ? StudioTheme.gold : "#0e141c"
-                    border.color: keepChoice.visualFocus ? StudioTheme.text : keepChoice.checked ? StudioTheme.gold : "#515a65"
+                    color: keepChoice.checked ? StudioTheme.accent : "#0e141c"
+                    border.color: keepChoice.visualFocus ? StudioTheme.text : keepChoice.checked ? StudioTheme.accent : "#515a65"
                     Glyph {
                         anchors.centerIn: parent
                         visible: keepChoice.checked
@@ -1055,7 +1006,7 @@ ApplicationWindow {
         objectName: "hotPlugConfirmation"
         property var suggestion: win.s.suggestedDevice || ({})
         property string deviceId: String(suggestion.id || "")
-        question: (suggestion.name || "A new output device") + " connected, change GraphWorks EQ output to it?"
+        question: (suggestion.name || "A new output device") + " connected. Switch YogiEQ to this output?"
         offerRemember: true
         function sync() {
             if (deviceId && !opened)

@@ -8,7 +8,7 @@ AbstractButton {
     property bool active: false
     property bool strong: false
     property bool quiet: false
-    property color accent: StudioTheme.gold
+    property color accent: StudioTheme.accent
     property color glyphInk: active || strong ? "#13171c" : StudioTheme.secondary
     property int pad: text ? 10 : 6
     property int glyphSize: 15
@@ -33,7 +33,7 @@ AbstractButton {
                 color: btn.strong || btn.active ? Qt.darker(btn.accent, btn.down ? 1.35 : 1.08) : btn.hovered ? "#242b36" : btn.quiet ? "transparent" : "#171c24"
             }
         }
-        border.color: btn.visualFocus ? StudioTheme.gold : btn.active || btn.strong ? "#39807816" : btn.quiet ? "transparent" : "#222932"
+        border.color: btn.visualFocus ? StudioTheme.accent : btn.active || btn.strong ? "#39807816" : btn.quiet ? "transparent" : "#222932"
     }
     contentItem: Item {
         implicitWidth: body.implicitWidth

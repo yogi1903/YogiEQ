@@ -22,14 +22,14 @@ AbstractButton {
         gradient: Gradient {
             GradientStop {
                 position: 0
-                color: button.accent ? (button.hovered ? "#e8c85d" : "#dfb947") : (button.hovered ? "#303947" : "#232b35")
+                color: button.accent ? (button.hovered ? Qt.lighter(StudioTheme.accent, 1.1) : StudioTheme.accent) : (button.hovered ? "#303947" : "#232b35")
             }
             GradientStop {
                 position: 1
                 color: button.accent ? "#c9a12e" : "#141922"
             }
         }
-        border.color: button.visualFocus ? "#dfc466" : button.accent ? "#d9b547" : "#262d36"
+        border.color: button.visualFocus ? StudioTheme.accent : button.accent ? StudioTheme.accent : "#262d36"
     }
     contentItem: Item {
         implicitWidth: label.implicitWidth

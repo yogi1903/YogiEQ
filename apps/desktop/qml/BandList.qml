@@ -4,11 +4,11 @@ import QtQuick.Layouts
 
 Rectangle {
     id: pane
-    objectName: "rightBandList"
+    objectName: "bandList"
     required property var host
     readonly property var s: host.s
     readonly property var bands: s.bands || []
-    color: "#0d1218"
+    color: StudioTheme.surface
 
     component RailText: Text {
         color: StudioTheme.secondary
@@ -33,7 +33,7 @@ Rectangle {
         background: Rectangle {
             color: mini.hovered ? "#29313b" : "transparent"
             radius: 5
-            border.color: mini.visualFocus ? StudioTheme.gold : "transparent"
+            border.color: mini.visualFocus ? StudioTheme.accent : "transparent"
         }
         contentItem: Item {
             Glyph {
@@ -195,7 +195,7 @@ Rectangle {
                         symbol: "power"
                         hint: "Enable band " + (row.bandIndex + 1)
                         implicitWidth: 17
-                        ink: row.band.enabled !== false ? StudioTheme.gold : StudioTheme.muted
+                        ink: row.band.enabled !== false ? StudioTheme.accent : StudioTheme.muted
                         enabled: !pane.s.locked
                         onClicked: pane.host.act('band', {
                             index: row.bandIndex,
@@ -289,7 +289,7 @@ Rectangle {
                                 height: 18
                                 radius: 1
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                color: StudioTheme.gold
+                                color: StudioTheme.accent
                             }
                         }
                         Rectangle {
@@ -297,7 +297,7 @@ Rectangle {
                             width: 4
                             height: 4
                             radius: 2
-                            color: StudioTheme.gold
+                            color: StudioTheme.accent
                         }
                         MouseArea {
                             id: tiltEdit
@@ -353,7 +353,7 @@ Rectangle {
                         background: Rectangle {
                             radius: 8
                             color: "#070a0e"
-                            border.color: tiltNumber.activeFocus ? StudioTheme.gold : "#10151a"
+                            border.color: tiltNumber.activeFocus ? StudioTheme.accent : "#10151a"
                         }
                         Binding {
                             target: tiltNumber
@@ -388,8 +388,8 @@ Rectangle {
                         width: 13
                         height: 13
                         radius: 2
-                        color: exclude.checked ? StudioTheme.gold : "#080b0f"
-                        border.color: exclude.visualFocus ? StudioTheme.gold : "#363c44"
+                        color: exclude.checked ? StudioTheme.accent : "#080b0f"
+                        border.color: exclude.visualFocus ? StudioTheme.accent : "#363c44"
                         Glyph {
                             anchors.fill: parent
                             visible: exclude.checked

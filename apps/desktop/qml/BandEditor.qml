@@ -124,7 +124,7 @@ Rectangle {
                         ToolTip.delay: 550
                         background: Rectangle {
                             radius: height / 2
-                            color: filter.active ? StudioTheme.gold : filter.hovered ? "#212632" : "transparent"
+                            color: filter.active ? StudioTheme.accent : filter.hovered ? "#212632" : "transparent"
                         }
                         contentItem: Item {
                             Glyph {
@@ -175,8 +175,8 @@ Rectangle {
                     background: Rectangle {
                         radius: height / 2
                         gradient: Gradient {
-                            GradientStop { position: 0; color: key.active ? StudioTheme.gold : key.hovered ? "#343d4d" : "#252d38" }
-                            GradientStop { position: 1; color: key.active ? Qt.darker(StudioTheme.gold, 1.12) : "#161b24" }
+                            GradientStop { position: 0; color: key.active ? StudioTheme.accent : key.hovered ? "#343d4d" : "#252d38" }
+                            GradientStop { position: 1; color: key.active ? Qt.darker(StudioTheme.accent, 1.12) : "#161b24" }
                         }
                     }
                     contentItem: Item {

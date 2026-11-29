@@ -7,7 +7,6 @@
 #include <QFileInfo>
 #include <QMenu>
 #include <QPainter>
-#include <QPainterPath>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
@@ -73,32 +72,29 @@ QString registerAtLogin(bool enable) {
 }
 #endif
 
-QIcon trayIcon() {
+QIcon appIcon() {
     QPixmap pixmap(64, 64);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setBrush(QColor("#111720"));
     painter.setPen(Qt::NoPen);
-    painter.drawRoundedRect(1, 1, 62, 62, 13, 13);
-    QPainterPath wave;
-    wave.moveTo(6, 34);
-    wave.cubicTo(13, 12, 22, 54, 30, 34);
-    wave.cubicTo(33, 26, 34, 14, 38, 14);
-    wave.cubicTo(43, 14, 44, 52, 48, 43);
-    wave.cubicTo(52, 30, 56, 28, 59, 34);
-    painter.setPen(QPen(QColor("#dfb645"), 4.5, Qt::SolidLine, Qt::RoundCap));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawPath(wave);
+    painter.setBrush(QColor("#a5a8ff"));
+    painter.drawRoundedRect(1, 1, 62, 62, 14, 14);
+    painter.setBrush(QColor("#0f1220"));
+    painter.drawRoundedRect(17, 23, 6, 18, 2, 2);
+    painter.drawRoundedRect(29, 15, 6, 34, 2, 2);
+    painter.drawRoundedRect(41, 20, 6, 24, 2, 2);
     return QIcon(pixmap);
 }
 } // namespace
 
 void setupDesktopSession(Studio& studio, QWindow& window, bool launchedAtLogin) {
+    const auto icon = appIcon();
+    window.setIcon(icon);
     const bool hasTray = QSystemTrayIcon::isSystemTrayAvailable();
     studio.configureStartup(registeredAtLogin(), hasTray, &registerAtLogin);
     if (hasTray) {
-        auto* tray = new QSystemTrayIcon(trayIcon(), &window);
+        auto* tray = new QSystemTrayIcon(icon, &window);
         tray->setToolTip("YogiEQ");
         auto* menu = new QMenu;
         QObject::connect(tray, &QObject::destroyed, menu, &QObject::deleteLater);

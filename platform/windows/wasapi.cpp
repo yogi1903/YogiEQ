@@ -230,14 +230,14 @@ void Backend::run(const RouteConfig& c, Render render, void* context) noexcept {
         auto e=enumerator();
         while (!stopped()) {
             auto bridge=openBridge();
-            if (!bridge) {
+            if (!bridge && !c.toneActive) {
                 state("Waiting for YogiEQ WaveRT driver");
                 if (stopped(500)) break;
                 continue;
             }
             while (!stopped()) {
                 EqFormatState source{};
-                if (!property(bridge.h,EqGetStatus,0,&source,sizeof(source))) break;
+                if (bridge && !property(bridge.h,EqGetStatus,0,&source,sizeof(source))) break;
                 if (!source.rate && !c.toneActive) {
                     state("Waiting for player on YogiEQ Virtual Output");
                     if (stopped(15)) break;
@@ -264,6 +264,7 @@ void Backend::run(const RouteConfig& c, Render render, void* context) noexcept {
                     if (stopped(350)) break;
                 }
                 active=false;
+                if (!bridge) break;
             }
         }
         state("Stopped");
@@ -383,7 +384,7 @@ void Backend::play(IMMDevice* dac, HANDLE bridge, const EqFormatState& source,
         if (result==WAIT_OBJECT_0) return;
         if (result!=WAIT_OBJECT_0+1) throw Failure{"DAC stopped producing events",AUDCLNT_E_DEVICE_INVALIDATED};
         EqFormatState s{};
-        if (!property(bridge,EqGetStatus,0,&s,sizeof(s))) throw Failure{"WaveRT bridge disconnected",E_HANDLE};
+        if (bridge && !property(bridge,EqGetStatus,0,&s,sizeof(s))) throw Failure{"WaveRT bridge disconnected",E_HANDLE};
         if (s.protectedContent) throw Failure{"Protected content cannot use the PCM bridge",E_ACCESSDENIED};
         bool retire=false;
         if (s.rate) {
