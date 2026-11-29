@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     qputenv("YOGIEQ_DATA_DIR", tmp.path().toUtf8());
     Studio s(false);
     CHECK(s.state().value("target") == "None");
-    CHECK(s.response(64,6).isEmpty());
+    CHECK(s.response(64, 6).isEmpty());
     auto bands = [&] { return s.state().value("bands").toList(); };
     auto set = [&](QString key, QVariant value) {
         s.command("set", QVariantMap{{"key", key}, {"value", value}});
@@ -57,5 +57,44 @@ int main(int argc, char** argv) {
     set("volumeDb", -42.);
     s.command("undo");
     CHECK(s.state()["volumeDb"].toDouble() == -21.);
+    s.command("reset");
+    s.command("addBand", QVariantMap{{"frequency", 1000.}});
+    s.command("addBand", QVariantMap{{"frequency", 10000.}});
+    const auto id = bands().last().toMap()["id"];
+    s.command("band", QVariantMap{{"index", 1}, {"frequency", 158.}});
+    CHECK(bands().last().toMap()["id"] == id && s.value("selected").toInt() == 1);
+    set("sortDescending", true);
+    set("sortDescending", false);
+    CHECK(bands().first().toMap()["id"] == id && s.value("selected").toInt() == 0);
+    bool loginRegistered = false;
+    s.configureStartup(false, true, [&](bool enable) {
+        if (!enable)
+            return QStringLiteral("Simulated login settings error");
+        loginRegistered = true;
+        return QString();
+    });
+    set("startAtLogin", true);
+    CHECK(loginRegistered && s.value("startAtLogin").toBool());
+    set("startAtLogin", false);
+    CHECK(s.value("startAtLogin").toBool());
+    int defaultRequests = 0;
+    QObject::connect(&s, &Studio::systemDefaultRequested, [&] { ++defaultRequests; });
+    s.promptStartupDefault();
+    s.command("declineStartupDefault");
+    s.command("acceptStartupDefault");
+    CHECK(defaultRequests == 0);
+    s.promptStartupDefault();
+    s.command("acceptStartupDefault");
+    s.command("acceptStartupDefault");
+    CHECK(defaultRequests == 1);
+    {
+        Studio active(false);
+        active.command("set", QVariantMap{{"key", "recordAudio"}, {"value", true}});
+        CHECK(active.value("recordAudio").toBool());
+    }
+    {
+        Studio restarted(false);
+        CHECK(!restarted.value("recordAudio").toBool());
+    }
     return 0;
 }

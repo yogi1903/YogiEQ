@@ -9,6 +9,7 @@
 #include <QSet>
 #include <QHash>
 #include <optional>
+#include <functional>
 #include <QFutureWatcher>
 
 class IrGraphCache;
@@ -39,6 +40,11 @@ class Studio final : public QObject {
     bool hostConnected() const {
         return !telemetry.isEmpty();
     }
+    void configureStartup(bool registered, bool tray, std::function<QString(bool)> change);
+    void promptStartupDefault();
+    void reportStatus(QString value) {
+        note(std::move(value));
+    }
     void setVolumeKeyStatus(const QString& status);
     QVariant value(const QString& key) const {
         return doc.value(key);
@@ -52,10 +58,12 @@ class Studio final : public QObject {
     void stateChanged();
     void devicesChanged();
     void presetsChanged();
+    void systemDefaultRequested();
     void searchChanged();
     void statusChanged();
 
   private:
+    std::function<QString(bool)> changeLogin;
     eq::library::Library library;
     QVariantMap doc, reference, telemetry;
     QVariantList results, deviceList, targets;

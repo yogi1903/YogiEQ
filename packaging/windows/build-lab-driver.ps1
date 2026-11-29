@@ -55,8 +55,15 @@ try {
     }
     Copy-Item "$PSScriptRoot/install-driver.ps1","$PSScriptRoot/uninstall-driver.ps1","$source/MS-PL.txt" $out
     Copy-Item "$PSScriptRoot/LAB-DRIVER.md" "$out/README.md"
-    Get-ChildItem $out -Recurse -File | Get-FileHash -Algorithm SHA256 |
-        ForEach-Object { "$($_.Hash)  $([IO.Path]::GetRelativePath($out,$_.Path))" } | Set-Content "$out/SHA256SUMS.txt"
+    $manifest=Join-Path $out 'SHA256SUMS.txt'
+    $payload=@(Get-ChildItem -LiteralPath $out -Recurse -File |
+        Where-Object { $_.FullName -ine $manifest } | Sort-Object FullName)
+    $checksums=@(foreach ($file in $payload) {
+        $digest=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $relative=[IO.Path]::GetRelativePath($out,$file.FullName).Replace('\','/')
+        "$digest  $relative"
+    })
+    [IO.File]::WriteAllLines($manifest,[string[]]$checksums,[Text.UTF8Encoding]::new($false))
 } finally {
     if ($cert) { Remove-Item "Cert:/CurrentUser/My/$($cert.Thumbprint)" -DeleteKey }
     Remove-Item -LiteralPath $work -Recurse -Force

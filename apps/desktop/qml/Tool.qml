@@ -9,6 +9,7 @@ AbstractButton {
     property bool strong: false
     property bool quiet: false
     property color accent: StudioTheme.gold
+    property color glyphInk: active || strong ? "#13171c" : StudioTheme.secondary
     property int pad: text ? 10 : 6
     property int glyphSize: 15
     property int textSize: 12
@@ -46,7 +47,7 @@ AbstractButton {
                 symbol: btn.glyph
                 width: visible ? btn.glyphSize : 0
                 height: btn.glyphSize
-                ink: btn.strong || btn.active ? "#13171c" : StudioTheme.secondary
+                ink: btn.glyphInk
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter

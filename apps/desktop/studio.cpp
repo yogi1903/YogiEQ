@@ -39,6 +39,8 @@ Studio::Studio(bool launch, QObject* parent)
         doc["customTargets"] = session.value("customTargets");
         doc["deviceOptions"] = session.value("deviceOptions");
     }
+    doc["recordAudio"] = false;
+    doc["recordingDirectory"] = QDir(library.rootPath()).filePath("Taps");
     doc["tone"] = false;
     doc["compareHeld"] = false;
     sendTimer.setSingleShot(true);
@@ -96,6 +98,15 @@ QVariantMap Studio::state() const {
     auto s = doc;
     for (auto it = telemetry.begin(); it != telemetry.end(); ++it)
         s[it.key()] = it.value();
+    int remembered = 0;
+    const auto deviceOptions = doc.value("deviceOptions").toMap();
+    for (const auto& options : deviceOptions) {
+        const auto option = options.toMap();
+        if (option.value("ignore").toBool() || option.value("autoSwitch").toBool() ||
+            !option.value("preset").toString().isEmpty())
+            ++remembered;
+    }
+    s["rememberedDeviceCount"] = remembered;
     s["volumeKeyStatus"] = volumeKeyStatus;
     s["canUndo"] = !past.isEmpty();
     s["canRedo"] = !future.isEmpty();
@@ -203,6 +214,17 @@ void Studio::changed(bool save) {
         sendTimer.start();
     emit stateChanged();
 }
+void Studio::configureStartup(bool registered, bool tray, std::function<QString(bool)> change) {
+    changeLogin = std::move(change);
+    doc["startAtLogin"] = registered;
+    doc["startupSupported"] = true;
+    doc["traySupported"] = tray;
+    emit stateChanged();
+}
+void Studio::promptStartupDefault() {
+    doc["askStartupDefault"] = true;
+    emit stateChanged();
+}
 void Studio::setVolumeKeyStatus(const QString& status) {
     if (volumeKeyStatus == status)
         return;
@@ -219,6 +241,10 @@ void Studio::saveSession() {
     QDir().mkpath(library.rootPath());
     QSaveFile f(sessionFile(library));
     auto persisted = doc;
+    for (const auto* ephemeral :
+         {"recordAudio", "recordingDirectory", "askStartupDefault", "startupSupported", "traySupported"})
+        persisted.remove(ephemeral);
+
     persisted.remove("suggestedDevice");
     persisted.remove("suggestedPreset");
     persisted.remove("fitInfo");

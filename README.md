@@ -4,7 +4,7 @@ A local stereo parametric equalizer for Windows and Linux. A player sends PCM to
 
 ## Build and run
 
-Install a C++20 compiler, CMake 3.23 or newer, Ninja, zlib development files, and a desktop Qt 6.4 or newer kit with Core, Gui, Network, Concurrent, Quick, Quick Controls, Quick Dialogs and Qt Test. Set `CMAKE_PREFIX_PATH` to that Qt kit if CMake cannot find it. Windows requires the matching x64 MSVC environment. The driver build also requires the Windows Driver Kit. On Linux install the ALSA development headers and the distribution’s Qt Quick QML modules.
+Install a C++20 compiler, CMake 3.23 or newer, Ninja, zlib development files, and a desktop Qt 6.4 or newer kit with Core, Gui, Widgets, Network, Concurrent, Quick, Quick Controls, Quick Dialogs and Qt Test. Set `CMAKE_PREFIX_PATH` to that Qt kit if CMake cannot find it. Windows requires the matching x64 MSVC environment. The driver build also requires the Windows Driver Kit. On Linux install the ALSA development headers and the distribution’s Qt Quick QML modules.
 
 ```sh
 cmake --preset desktop
@@ -20,6 +20,10 @@ The app and its audio-host executable are built together. Launch `build/desktop/
 4. Double-click the graph to add a band. Drag to edit frequency and gain, scroll over a node for Q, or enter numeric values in the band editor. The local preset menu saves or exports the current correction. The status strip shows the negotiated stream information.
 
 On an X11 desktop the optional volume-key binding can control YogiEQ globally when the keys are available. On Wayland the desktop compositor manages global bindings and YogiEQ accepts focused media keys.
+
+Settings lets you start YogiEQ at login, open it in the system tray when available, and choose whether it prompts to become the default playback device. Login startup and default-device changes are disabled initially.
+
+For playback troubleshooting, open Output Settings and enable **Record audio for troubleshooting**. YogiEQ writes separate input and output WAVs in the local library’s `Taps` folder, with a five-minute or 256 MiB limit per session. Recording starts disabled at every launch.
 
 A minimal build exercises the DSP and PCM transport without Qt or an installed driver.
 

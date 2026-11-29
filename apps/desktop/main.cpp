@@ -1,12 +1,15 @@
 #include "studio.hpp"
 #include "VolumeKeys.hpp"
-#include <QGuiApplication>
+#include "session.hpp"
+#include <QApplication>
+#include <QWindow>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QTimer>
 int main(int argc, char** argv) {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
+    QCoreApplication::setApplicationVersion("0.1.0-alpha.1");
     QCoreApplication::setOrganizationName("YogiEQ");
     QCoreApplication::setApplicationName("YogiEQ");
     QQuickStyle::setStyle("Basic");
@@ -37,6 +40,10 @@ int main(int argc, char** argv) {
     ui.load(QUrl("qrc:/studio/Main.qml"));
     if (ui.rootObjects().isEmpty())
         return 1;
+    auto* window = qobject_cast<QWindow*>(ui.rootObjects().first());
+    if (!window)
+        return 1;
+    setupDesktopSession(studio, *window, app.arguments().contains("--autostart"));
     if (app.arguments().contains("--smoke-test")) {
         auto checkHost = [&] {
             if (studio.hostConnected())

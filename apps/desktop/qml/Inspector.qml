@@ -50,6 +50,7 @@ Popup {
         page = name;
         if (drawer) {
             out.general = name === "Settings";
+            out.shortcutsVisible = false;
             out.load(String(s.device || ""));
         }
         if (name === "AutoEQ") {
@@ -122,7 +123,7 @@ Popup {
             RowLayout {
                 Layout.fillWidth: true
                 TextRow {
-                    text: out.general ? "Settings" : "Output"
+                    text: out.shortcutsVisible ? "Keyboard shortcuts" : out.general ? "Settings" : "Output"
                     font.weight: Font.DemiBold
                     font.pixelSize: 15
                 }
@@ -141,6 +142,9 @@ Popup {
             OutputPane {
                 id: out
                 host: panel.host
+                onNavigate: function (name) {
+                    panel.selectPage(name);
+                }
                 Layout.fillWidth: true
                 Layout.fillHeight: true
             }

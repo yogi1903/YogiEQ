@@ -63,6 +63,13 @@ void Studio::command(QString action, QVariant value) {
             note(err.isEmpty() ? "Saved " + name : err);
             return;
         }
+        if (action == "acceptStartupDefault" || action == "declineStartupDefault") {
+            bool pending = doc.take("askStartupDefault").toBool();
+            emit stateChanged();
+            if (pending && action == "acceptStartupDefault")
+                emit systemDefaultRequested();
+            return;
+        }
         if (action == "dismissPreset") {
             doc.remove("suggestedPreset");
             emit stateChanged();
@@ -103,7 +110,6 @@ void Studio::command(QString action, QVariant value) {
             if (gesture && *gesture != before) {
                 past.append(*gesture);
                 future.clear();
-                sortBands();
                 changed();
             }
             gesture.reset();
@@ -130,6 +136,16 @@ void Studio::command(QString action, QVariant value) {
             }
             if (doc[key] == val)
                 return;
+            if (key == "startAtLogin") {
+                if (!changeLogin)
+                    return;
+                auto error = changeLogin(val.toBool());
+                if (!error.isEmpty()) {
+                    note(error);
+                    emit stateChanged();
+                    return;
+                }
+            }
             if (key == "comparePreset") {
                 auto next =
                     val.toString() == "No EQ" ? QVariantMap{} : library.loadPreset(val.toString());
@@ -153,6 +169,20 @@ void Studio::command(QString action, QVariant value) {
             if (key != "selected")
                 checkpoint();
             changed(key != "compareHeld" && key != "selected");
+            return;
+        }
+        if (action == "forgetDeviceChoices") {
+            auto options = doc.value("deviceOptions").toMap();
+            for (auto it = options.begin(); it != options.end(); ++it) {
+                auto device = it.value().toMap();
+                for (const auto* key : {"ignore", "autoSwitch", "preset", "presetMemory"})
+                    device.remove(key);
+                it.value() = device;
+            }
+            doc["deviceOptions"] = options;
+            doc["presetMemory"] = "Ask";
+            saveTimer.start();
+            emit stateChanged();
             return;
         }
         if (action == "configureDevice") {
@@ -204,7 +234,6 @@ void Studio::command(QString action, QVariant value) {
             rows << studio::cleanBand(b);
             doc["bands"] = rows;
             doc["selected"] = rows.size() - 1;
-            sortBands();
         } else if (action == "band" || action == "deleteBand" || action == "swapBand" ||
                    action == "linkBand") {
             int index = action == "band" ? args.take("index").toInt() : value.toInt();
@@ -227,8 +256,6 @@ void Studio::command(QString action, QVariant value) {
             doc["bands"] = rows;
             doc["selected"] = index;
             normalizeSelection();
-            if (!gesture)
-                sortBands();
         } else if (action == "importPreset" || action == "loadPreset") {
             auto state = action == "importPreset"
                              ? library.importPreset(studio::localPath(value.toString()))

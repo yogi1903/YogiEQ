@@ -414,7 +414,7 @@ Item {
         Text {
             id: tip
             anchors.centerIn: parent
-            color: "#e1e6ed"; font.pixelSize: 10; font.family: "monospace"; font.bold: true
+            color: "#e1e6ed"; font.pixelSize: 11; font.family: "monospace"; font.bold: true
             text: {
                 var b = g.bands[guides.node];
                 return b ? g.axisFrequency(b.frequency) + "  " + Number(b.gain).toFixed(1) + " dB  Q " + Number(b.q).toFixed(2) : "";

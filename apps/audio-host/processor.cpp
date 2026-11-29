@@ -1,4 +1,5 @@
 #include "processor.hpp"
+#include "recorder.hpp"
 #include "spectrum.hpp"
 #include "config.hpp"
 #include "pcm.hpp"
@@ -239,6 +240,7 @@ struct Processor::Impl {
     std::atomic<double> peak{-std::numeric_limits<double>::infinity()}, headroom{0}, match{0}, latency{0};
     std::atomic<bool> clipped{false}, wouldClip{false}, sourceExclusive{false}, sinkExclusive{false};
     OutputSpectrum spectrum;
+    DiagnosticRecorder recorder;
     std::atomic<std::uint64_t> frameCount{0};
     std::uint64_t lastObservedRender = 0;
     std::atomic<std::uint64_t> renders{0};
@@ -356,6 +358,17 @@ struct Processor::Impl {
                 self.rendering.clear(std::memory_order_release);
             }
         } guard{*this};
+        // Copy incoming PCM before a possible in-place render. Commit the final
+        // device words on every return, including muted and starved callbacks.
+        struct CaptureGuard {
+            DiagnosticRecorder& recorder;
+            void* output;
+            bool active;
+            ~CaptureGuard() {
+                if (active)
+                    recorder.finish(output);
+            }
+        } capture{recorder, block.output, recorder.begin(block.input, block.frames, block.format, n, out)};
         auto* publication = acquire();
         renders.fetch_add(1, std::memory_order_relaxed);
         sourceExclusive.store(block.exclusiveInput, std::memory_order_relaxed);
@@ -435,6 +448,7 @@ void Processor::setState(QVariantMap active, QVariantMap reference) {
     const auto v = controls(active);
     auto& p = *impl_;
     std::lock_guard lock(p.mutex);
+    p.recorder.configure(active.value("recordAudio").toBool(), active.value("recordingDirectory").toString());
     bool rebuild = a != p.activeKey || b != p.referenceKey || (!p.graph && !p.dirty && !p.building);
     p.active = std::move(active);
     p.reference = std::move(reference);
@@ -497,7 +511,7 @@ QVariantMap Processor::telemetry() {
         mode = Mode::Waiting;
     // JSON does not carry infinity; use the visible meter floor for a silent digital stream.
     auto db = p.peak.load();
-    return {{"mode", QString::fromLatin1(label(mode))},
+    QVariantMap result{{"mode", QString::fromLatin1(label(mode))},
             {"bitPerfect", mode == Mode::Exact},
             {"peakDbfs", std::isfinite(db) ? db : -160.0},
             {"headroomDb", p.headroom.load()},
@@ -516,4 +530,6 @@ QVariantMap Processor::telemetry() {
             {"exclusiveOutput", p.sinkExclusive.load()},
             {"error", p.error},
             {"preparing", p.dirty || p.building}};
+    result.insert(p.recorder.telemetry());
+    return result;
 }
