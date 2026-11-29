@@ -80,15 +80,27 @@ jobs:
         run: |
           $path = Join-Path $env:RUNNER_TEMP 'yogieq-install'
           $installer = (Get-ChildItem dist/*.exe -File).FullName
-          $installation = Start-Process $installer -ArgumentList @('/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES',"/DIR=`"$path`"") -Wait -PassThru
-          if ($installation.ExitCode) { throw "Installation failed with code $($installation.ExitCode)" }
+          $setupLog = Join-Path $env:RUNNER_TEMP 'yogieq-setup.log'
+          $installation = Start-Process $installer -ArgumentList @('/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES',"/LOG=`"$setupLog`"","/DIR=`"$path`"") -PassThru
+          if (!$installation.WaitForExit(90000) -or $installation.ExitCode) {
+            Get-Content $setupLog -Tail 40
+            throw "Installer failed or timed out"
+          }
           $env:Path = "$env:SystemRoot/system32;$env:SystemRoot"
           Remove-Item Env:QML2_IMPORT_PATH,Env:QML_IMPORT_PATH,Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
           $env:YOGIEQ_DATA_DIR = Join-Path $env:RUNNER_TEMP 'yogieq-smoke-data'
-          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_QPA_PLATFORM = 'windows'
           $env:QT_QUICK_BACKEND = 'software'
-          $app = Start-Process "$path/bin/YogiEQ.exe" -ArgumentList '--smoke-test' -PassThru -Wait
-          if ($app.ExitCode) { throw "Installed desktop or audio host failed with code $($app.ExitCode)" }
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $env:QT_DEBUG_PLUGINS = '1'
+          $qtLog = Join-Path $env:RUNNER_TEMP 'yogieq-launch.log'
+          $app = Start-Process "$path/bin/YogiEQ.exe" -ArgumentList '--smoke-test' -PassThru -RedirectStandardError $qtLog
+          if (!$app.WaitForExit(30000) -or $app.ExitCode) {
+            Get-ChildItem "$path/bin/platforms","$path/bin/qml" -ErrorAction Continue
+            Get-Content $qtLog -Tail 100
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+            throw "Installed desktop or audio host failed to launch"
+          }
       - name: Keep installer for private testing
         uses: actions/upload-artifact@v4
         with:
