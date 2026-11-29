@@ -36,7 +36,8 @@ jobs:
           set -euo pipefail
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
           mkdir assets
-          cp builds/YogiEQ-alpha-Windows-x64/*.exe builds/YogiEQ-alpha-Linux-x64/*.deb assets/
+          cp builds/YogiEQ-alpha-Windows-x64/*.exe assets/
+          cp builds/YogiEQ-alpha-Linux-x64/*.deb assets/YogiEQ-0.1.0-alpha.1-ubuntu-24.04-amd64.deb
           dpkg-deb --info assets/*.deb
           test -s builds/yogieq-windows-x64-lab-driver/driver/LocalEqWave.sys
           test -s builds/yogieq-windows-x64-lab-driver/driver/LocalEqWave.inf
@@ -45,4 +46,3 @@ jobs:
           (cd builds/yogieq-windows-x64-lab-driver && zip -qr ../../assets/YogiEQ-0.1.0-alpha.1-windows-x64-lab-driver.zip .)
           (cd assets && sha256sum *.exe *.deb *.zip > SHA256SUMS.txt)
           gh release upload "$TAG" assets/* --clobber
-

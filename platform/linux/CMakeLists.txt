@@ -12,4 +12,3 @@ if(BUILD_TESTING)
     add_test(NAME linux_alsa_signal_path COMMAND linux_audio_test "$<TARGET_FILE:asound_module_pcm_yogieq>")
     set_tests_properties(linux_alsa_signal_path PROPERTIES TIMEOUT 25)
 endif()
-

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 022
 
 if (( $# < 1 || $# > 3 )); then
     echo "Usage: package.sh CMAKE_BUILD_DIRECTORY [OUTPUT_DIRECTORY] [DEBIAN_VERSION]" >&2
@@ -68,7 +69,7 @@ Priority: optional
 Maintainer: YogiEQ contributors <yogieq@users.noreply.github.com>
 Homepage: https://github.com/yogi1903/YogiEQ
 Depends: $deps, $qml, ca-certificates
-Recommends: pipewire, wireplumber, alsa-utils, qt6-wayland
+Recommends: pipewire, wireplumber, alsa-utils, pulseaudio-utils, libasound2-plugins, qt6-wayland
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
 Description: Local parametric equalizer and system audio output
  Stereo EQ, convolution, measurement fitting and a virtual playback endpoint.

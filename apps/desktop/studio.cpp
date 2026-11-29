@@ -24,6 +24,9 @@ const QStringList presetFields = {
     "irName",       "irInfo",        "irSwap",          "irLong",          "irExtend",    "ahr",
     "upsampleTier", "upsampleRate",  "measurement",     "measurementName", "target",      "customTargets",
     "curveOffset",  "displayBounds", "displayOriginal", "displayMeasured"};
+const QStringList auditionFields = {
+    "volumeDb", "mute",          "balance",   "bypass",   "match",       "matchOffset",  "comparePreset",
+    "tone",     "toneFrequency", "toneLevel", "toneWave", "toneChannel", "toneBandwidth"};
 } // namespace
 Studio::Studio(bool launch, QObject* parent)
     : QObject(parent), library(dataDir()), doc(studio::defaults()) {
@@ -116,12 +119,23 @@ QVariantMap Studio::portableState() const {
 }
 QVariantMap Studio::historyState() const {
     auto m = portableState();
+    QVariantMap audition;
+    for (const auto& key : auditionFields)
+        audition.insert(key, doc.value(key));
+    m["audition"] = audition;
+    m["reference"] = reference;
     m["selected"] = doc.value("selected");
     m["presetName"] = doc.value("presetName");
     return m;
 }
 void Studio::restoreHistory(const QVariantMap& m) {
     ++impulseRequest;
+    if (m.contains("audition")) {
+        const auto audition = m.value("audition").toMap();
+        for (const auto& key : auditionFields)
+            doc[key] = audition.value(key);
+        reference = m.value("reference").toMap();
+    }
     for (const auto& k : presetFields) {
         if (m.contains(k))
             doc[k] = m[k];

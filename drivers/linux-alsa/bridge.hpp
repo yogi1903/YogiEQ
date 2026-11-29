@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <new>
 #include <fcntl.h>
@@ -37,6 +38,11 @@ struct Shared {
     alignas(64) U64 epoch{0},reading{0};
     Bank banks[2];
 };
+inline bool supported(const Stream& s) noexcept {
+    return s.rate>=8000 && s.rate<=768000 && s.validBits>0 && s.validBits<=s.bits &&
+        (s.floatingPoint ? (s.bits==32 || s.bits==64) && s.validBits==s.bits
+                         : (s.bits==16 || s.bits==24 || s.bits==32));
+}
 inline std::uint64_t format(const Stream& s) noexcept {
     return std::uint64_t(s.bits)|(std::uint64_t(s.validBits)<<8)|(std::uint64_t(s.floatingPoint)<<16)|
            (std::uint64_t(s.exclusive)<<17);
@@ -51,7 +57,12 @@ protected:
     Shared* ring_=nullptr;
     bool openRole(int role) noexcept {
         const char* path=std::getenv("XDG_RUNTIME_DIR");
-        if(!path||path[0]!='/') {errno=ENOENT;return false;}
+        char fallback[64];
+        if(!path||!*path){
+            std::snprintf(fallback,sizeof(fallback),"/run/user/%lu",static_cast<unsigned long>(geteuid()));
+            path=fallback;
+        }
+        if(path[0]!='/') {errno=ENOENT;return false;}
         int dir=::open(path,O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_RDONLY);
         if(dir<0) return false;
         struct stat st{};
@@ -70,10 +81,11 @@ protected:
         if(!fresh && st.st_size!=sizeof(Shared)) return fail(EPROTO);
         struct flock lk{};lk.l_type=F_WRLCK;lk.l_whence=SEEK_SET;lk.l_start=role;lk.l_len=1;
         if(fcntl(fd,F_OFD_SETLK,&lk)<0) return fail(EBUSY);
-        void* ptr=mmap(nullptr,sizeof(Shared),PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+        void* ptr=mmap(nullptr,sizeof(Shared),PROT_READ|PROT_WRITE,MAP_SHARED|MAP_POPULATE,fd,0);
         if(ptr==MAP_FAILED) return fail(errno);
         auto* shared=static_cast<Shared*>(ptr);
-        if(fresh) ::new(shared) Shared{};
+        // Recover a creator killed after ftruncate and before header initialization.
+        if(fresh || !shared->magic) ::new(shared) Shared{};
         if(shared->magic!=signature){munmap(ptr,sizeof(Shared));return fail(EPROTO);}
         flock(fd,LOCK_UN);fd_=fd;ring_=shared;return true;
     }
@@ -94,7 +106,9 @@ protected:
 }
 
 class Reader:private bridge::Mapping {
-    mutable std::uint64_t observed_=0;
+    mutable std::uint64_t observed_=0,lastWrite_=0;
+    mutable unsigned stalledPolls_=0;
+    mutable bool writerPresent_=true;
 public:
     bool open() noexcept {
         if(ring_) return true;
@@ -112,9 +126,16 @@ public:
             const auto& b=ring_->banks[epoch&1];
             auto s=bridge::unpack(b.format.load(),b.rate.load(),epoch,b.state.load()==bridge::Playing);
             if(epoch==ring_->epoch.load()){
+                if(!bridge::supported(s)){observed_=0;return {};}
+                const auto written=b.written.load(std::memory_order_relaxed);
+                if(observed_!=epoch || lastWrite_!=written){
+                    lastWrite_=written;stalledPolls_=0;writerPresent_=true;
+                } else if(s.active && ++stalledPolls_>=32) {
+                    // Only probe an idle writer. Its OFD reservation is released on process death.
+                    writerPresent_=ownsOtherRole(2);stalledPolls_=0;
+                }
                 observed_=epoch;
-                // Kernel-owned writer reservation disappears even if a player was killed.
-                if(s.active && !ownsOtherRole(2)) s.active=false;
+                s.active=s.active && writerPresent_;
                 return s;
             }
         }
@@ -135,7 +156,9 @@ public:
         const auto n=std::min(frames,available());
         if(n) {
             const auto rd=b.consumed.load(std::memory_order_relaxed);
-            const auto stride=((b.format.load()&255)/8)*2;
+            const auto bits=b.format.load()&255;
+            if(bits!=16 && bits!=24 && bits!=32 && bits!=64) {ring_->reading.store(0);return 0;}
+            const auto stride=bits/8*2;
             const auto offset=rd%capacityFrames,first=std::min<std::size_t>(n,capacityFrames-offset);
             std::memcpy(output,b.samples+offset*stride,first*stride);
             std::memcpy(static_cast<unsigned char*>(output)+first*stride,b.samples,(n-first)*stride);
@@ -151,8 +174,7 @@ class Writer:private bridge::Mapping {
     std::uint64_t finalPosition_=0;
 public:
     bool prepare(Stream s) noexcept {
-        if(!s.rate||!s.validBits||s.validBits>s.bits||
-           (s.bits!=16&&s.bits!=24&&s.bits!=32&&s.bits!=64)){errno=EINVAL;return false;}
+        if(!bridge::supported(s)){errno=EINVAL;return false;}
         if(!ring_&&!openRole(2)) return false;
         const auto previous=ring_->epoch.load();
         const auto next=previous+1;

@@ -10,9 +10,6 @@
 #include <cmath>
 
 namespace {
-const QSet<QString> editable = {"tiltDbOct",    "excludeMidrange", "trimDb",      "convolution", "irSwap",
-                                "irExtend",     "irLong",          "curveOffset", "target",      "ahr",
-                                "upsampleTier", "upsampleRate"};
 QVariant number(const QVariant& value, double lo, double hi) {
     bool ok = false;
     double v = value.toDouble(&ok);
@@ -153,7 +150,7 @@ void Studio::command(QString action, QVariant value) {
             }
             if (key == "tone" && val.toBool())
                 doc["bypass"] = false;
-            if (editable.contains(key))
+            if (key != "selected")
                 checkpoint();
             changed(key != "compareHeld" && key != "selected");
             return;

@@ -16,6 +16,8 @@ struct Device {
     snd_pcm_ioplug_t io{};
     Writer producer;
     bool exclusive=true;
+    std::uint64_t consumed=0;
+    std::chrono::steady_clock::time_point progress;
     int timer=-1;
     snd_pcm_uframes_t boundary=0;
     std::vector<unsigned char> packed;
@@ -45,7 +47,7 @@ int play(snd_pcm_ioplug_t* io) {
     const auto ns=std::clamp<std::uint64_t>(std::uint64_t(io->period_size)*1000000000ull/io->rate,500000,5000000);
     itimerspec spec{};spec.it_interval.tv_nsec=ns;spec.it_value=spec.it_interval;
     if(timerfd_settime(d.timer,0,&spec,nullptr)<0)return -errno;
-    d.producer.start();return 0;
+    d.producer.start();d.consumed=d.producer.consumed();d.progress=std::chrono::steady_clock::now();return 0;
 }
 int stop(snd_pcm_ioplug_t* io) {
     auto& d=owner(io);
@@ -54,7 +56,15 @@ int stop(snd_pcm_ioplug_t* io) {
 }
 snd_pcm_sframes_t pointer(snd_pcm_ioplug_t* io) {
     auto& d=owner(io);
-    return d.producer.consumed()%(d.boundary?d.boundary:io->buffer_size);
+    const auto position=d.producer.consumed();
+    if(io->state==SND_PCM_STATE_RUNNING && d.producer.pending()>=io->period_size) {
+        auto now=std::chrono::steady_clock::now();
+        if(d.consumed!=position){d.consumed=position;d.progress=now;}
+        auto elapsed=now-d.progress;
+        if(elapsed>std::chrono::milliseconds(500) && !d.producer.hasReader())return -ENODEV;
+        if(elapsed>std::chrono::seconds(8))return -ETIMEDOUT;
+    }
+    return position%(d.boundary?d.boundary:io->buffer_size);
 }
 snd_pcm_sframes_t transfer(snd_pcm_ioplug_t* io,const snd_pcm_channel_area_t* a,
                            snd_pcm_uframes_t offset,snd_pcm_uframes_t frames) {

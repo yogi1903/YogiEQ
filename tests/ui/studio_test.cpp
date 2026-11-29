@@ -47,5 +47,13 @@ int main(int argc, char** argv) {
     CHECK(bands().size() == 2);
     CHECK(s.response(100, 0).size() == 100);
     CHECK(s.response(100, 2).isEmpty());
+    set("toneFrequency", 250.);
+    s.command("undo");
+    CHECK(s.state()["toneFrequency"].toDouble() == 1000.);
+    s.command("redo");
+    CHECK(s.state()["toneFrequency"].toDouble() == 250.);
+    set("volumeDb", -42.);
+    s.command("undo");
+    CHECK(s.state()["volumeDb"].toDouble() == -21.);
     return 0;
 }

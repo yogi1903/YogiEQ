@@ -367,4 +367,3 @@ public:
 }
 std::unique_ptr<DeviceBackend> makeBackend() {return std::make_unique<LinuxBackend>();}
 }
-
