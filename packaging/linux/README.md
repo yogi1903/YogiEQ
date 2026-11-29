@@ -4,7 +4,7 @@ The Debian package targets Ubuntu 24.04 x86-64. It installs the desktop app, its
 
 ## Install and try the alpha
 
-1. Download the Ubuntu x86-64 `.deb` from the draft release, open a terminal in that directory and run `sudo apt install ./yogieq_*.deb`. APT installs the matching Qt runtime and QML modules from Ubuntu.
+1. Download the Ubuntu x86-64 `.deb` from the draft release, open a terminal in that directory and run `sudo apt install ./YogiEQ-0.1.0-alpha.1-ubuntu-24.04-amd64.deb`. APT installs the matching Qt runtime and QML modules from Ubuntu.
 2. Launch **YogiEQ** from the applications menu. Pick the physical DAC in Output Settings. Exclusive mode opens its ALSA hardware PCM directly. Close other apps holding the same DAC if it reports busy.
 3. To test a direct ALSA path, run `aplay -L` and look for `yogieq`. Play a known stereo WAV using `aplay -D yogieq recording.wav`. YogiEQ should report the input rate. Enable a band and toggle bypass to compare. Keep listening volume low for initial checks.
 4. For a desktop player, start a new login session so PipeWire reads the installed configuration. Select the YogiEQ virtual output for the player in the desktop sound settings. In YogiEQ, select the physical DAC. With shared output, make the physical DAC the desktop default and route individual players to YogiEQ. This prevents a feedback loop from selecting YogiEQ as both the source and destination.
