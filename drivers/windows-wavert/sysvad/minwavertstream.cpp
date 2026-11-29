@@ -1570,7 +1570,12 @@ Return Value:
     DPF_ENTER(("[CMiniportWaveRT::SetContentId]"));
 
     NTSTATUS    ntStatus;
-    ULONG       ulOldContentId = contentId;
+    ULONG       ulOldContentId = m_ulContentId;
+
+    // Block PCM submission and retrieval before publishing the new rights. A
+    // protected stream stays blocked until the player instantiates a new pin.
+    if (drmRights->CopyProtect || drmRights->DigitalOutputDisable)
+        InterlockedExchange(&m_feed.protectedContent, TRUE);
 
     m_ulContentId = contentId;
 
@@ -1591,7 +1596,6 @@ Return Value:
     // SYSVAD writes each stream seperately to disk. If the rights for this
     // stream indicates that the stream is CopyProtected, stop writing to disk.
     //
-    InterlockedExchange(&m_feed.protectedContent, drmRights->CopyProtect || drmRights->DigitalOutputDisable);
     m_SaveData.Disable(drmRights->CopyProtect);
 
     //

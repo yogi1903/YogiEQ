@@ -17,3 +17,14 @@ Use a Windows x64 runner with VS 2022 Desktop C++, CMake, Qt 6.5+ MSVC x64, zlib
 SIGNED_DRIVER_DIR contains Microsoft's returned signed package for this exact SYS and INF. WINDOWS_SIGNING_THUMBPRINT identifies a code-signing certificate in the runner's certificate store. The packaging step verifies the signed catalogue covers the supplied SYS and INF, runs windeployqt for both executables, signs the project executables, builds the elevated x64 installer, signs it, and prints its SHA-256. Supply a statically linked zlib (for example vcpkg x64-windows-static-md) or ensure zlib1.dll is present beside the built host and desktop executable for application-local deployment. A clean VM must pass install, upgrade, audio routing and uninstall before release.
 
 For development builds with an already installed driver, replace -DriverPackage with -AppOnly to generate an explicitly labelled app-only installer. Omitting -CertificateThumbprint leaves the application and installer unsigned. The app-only installer leaves an existing device installation in place.
+
+## Alpha test-driver CI
+
+**Build Windows x64 lab driver** runs on driver and packaging changes and can be dispatched on a branch without inputs. It uploads **yogieq-windows-x64-lab-driver**. The desktop app is a separate artifact from the same revision. The lab job downloads the official SDK and WDK NuGet packages pinned to 10.0.26100.6584 and uses the Visual Studio x64 compiler, KMDF 1.31 libraries, StampInf, Inf2Cat and SignTool. Each run signs the SYS and catalogue with a short-lived disposable test certificate. The package includes the public certificate, hashes, setup helper and tester instructions. Keep these artifacts on the alpha test channel.
+
+To repeat the job from an x64 VS 2022 Developer PowerShell with PowerShell 7 and NuGet on PATH, use an empty destination directory.
+
+    nuget install packaging/windows/packages.config -OutputDirectory build/wdk-packages -Source https://api.nuget.org/v3/index.json -NonInteractive
+    ./packaging/windows/build-lab-driver.ps1 -Packages build/wdk-packages -Output build/windows-lab
+
+Use LAB-DRIVER.md for test-OS installation, playback checks and cleanup. For hardware qualification, digitally capture the physical DAC route and compare a known sequence spanning signed extremes, silence, single-LSB changes and random words at 16, packed 24, 24-in-32 and 32 bits. Compare aligned valid words and report missing/duplicated frames across 44.1↔48 kHz transitions. Exercise playback longer than the period of expected device-clock drift, DAC removal/reconnection, sleep/resume, shared mode and protected-stream rejection. Record OS build, DAC firmware, driver hash, negotiated formats, clocks, underflows, overflows and certificate status alongside each result.

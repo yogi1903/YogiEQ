@@ -1,5 +1,13 @@
 name: Build desktop and run audio tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -7,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        os: [ubuntu-24.04, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -17,6 +25,7 @@ jobs:
         with:
           arch: x64
       - uses: jurplel/install-qt-action@v4
+        if: runner.os == 'Windows'
         with:
           version: '6.8.3'
           cache: true
@@ -28,9 +37,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: cmake --preset desktop "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
-      - name: Configure on macOS
-        if: runner.os == 'macOS'
-        run: cmake --preset desktop -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+      - name: Install Linux audio, Qt and packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ dpkg-dev zlib1g-dev libasound2-dev qt6-base-dev qt6-declarative-dev qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qt-labs-folderlistmodel
       - name: Configure on Linux
         if: runner.os == 'Linux'
         run: cmake --preset desktop
@@ -42,3 +53,20 @@ jobs:
       - name: Stage desktop and native host
         run: cmake --install build/desktop --prefix build/staged
 
+
+      - name: Package Linux alpha
+        if: runner.os == 'Linux'
+        run: packaging/linux/package.sh build/desktop dist '0.1.0~alpha.1'
+      - name: Package Windows app-only alpha
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $qtBin = Split-Path -Parent (Get-Command windeployqt).Source
+          $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          ./packaging/windows/package.ps1 -BuildDirectory build/desktop -QtBin $qtBin -AppOnly -InnoCompiler $compiler -OutputDirectory dist -Version 0.1.0-alpha.1
+      - name: Keep installer for private testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: YogiEQ-alpha-${{ runner.os }}-x64
+          path: dist/*
+          if-no-files-found: error

@@ -42,6 +42,34 @@ try {
     Invoke-Checked $deployQt @('--release','--compiler-runtime','--qmldir',"$root/apps/desktop/qml",'--dir',$bin,$desktop,$audioHost)
     if (!(Test-Path "$bin/platforms/qwindows.dll")) { throw 'Qt Windows platform plugin is missing from the deployment' }
     if (!(Get-ChildItem $bin -Filter 'Qt6Quick.dll' -File)) { throw 'Qt Quick runtime is missing from the deployment' }
+    $licenses=(New-Item -ItemType Directory -Path "$stage/share/YogiEQ/licenses" -Force).FullName
+    Copy-Item "$PSScriptRoot/licenses/*.txt" $licenses -Force
+    $kit=(Get-Item $QtBin).Parent.FullName
+    foreach($folder in 'LICENSES','sbom') {
+        if (Test-Path -LiteralPath "$kit/$folder" -PathType Container) {
+            Copy-Item -LiteralPath "$kit/$folder" -Destination "$licenses/Qt-$folder" -Recurse -Force
+        }
+    }
+    $qtVersion=(& "$QtBin/qmake.exe" -query QT_VERSION).Trim()
+    if ($LASTEXITCODE -or $qtVersion -notmatch '^(\d+\.\d+)\.\d+$') { throw 'Could not identify the deployed Qt source version' }
+    $qtSeries=$Matches[1]
+    $qtArchive="https://download.qt.io/archive/qt/$qtSeries/$qtVersion/single/qt-everywhere-src-$qtVersion.tar.xz"
+    @"
+YogiEQ uses unmodified, dynamically linked Qt $qtVersion libraries from the Qt open-source Windows SDK.
+Qt is copyright The Qt Company Ltd. and other contributors. See the included GNU LGPL v3 and GPL v3 texts and the module-specific notices in the corresponding source distribution.
+
+Corresponding source for this Qt version, including the build scripts and third-party notices:
+$qtArchive
+Qt configurations and source build instructions: https://doc.qt.io/qt-6/windows-building.html
+
+The Qt DLLs, plugins and QML modules are installed under bin. To run a compatible modified version, close YogiEQ and yogieq-host, replace those files with matching Microsoft x64 ABI builds and restart. Keep the same plugin and QML directory layout. You may debug changes to these libraries.
+"@ | Set-Content -LiteralPath "$licenses/Qt-source.txt" -Encoding utf8
+    $triplet=(Get-Content "$build/CMakeCache.txt" | Select-String '^VCPKG_TARGET_TRIPLET:[^=]*=(.+)$' | Select-Object -First 1)
+    $installed=(Get-Content "$build/CMakeCache.txt" | Select-String '^VCPKG_INSTALLED_DIR:[^=]*=(.+)$' | Select-Object -First 1)
+    if ($triplet -and $installed) {
+        $zlibNotice=Join-Path $installed.Matches[0].Groups[1].Value ($triplet.Matches[0].Groups[1].Value+'/share/zlib/copyright')
+        if (Test-Path -LiteralPath $zlibNotice -PathType Leaf) { Copy-Item -LiteralPath $zlibNotice -Destination "$licenses/zlib.txt" -Force }
+    }
     $innoArgs=@("/DStagePath=$stage","/DReleaseDir=$out","/DProductVersion=$Version")
     if ($AppOnly) {
         $innoArgs+='/DAppOnly=1'

@@ -1,0 +1,35 @@
+name: Build Windows x64 lab driver
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'drivers/windows-wavert/**'
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-driver.yml'
+  pull_request:
+    paths:
+      - 'drivers/windows-wavert/**'
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-driver.yml'
+permissions:
+  contents: read
+jobs:
+  wavert:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Restore pinned Microsoft Windows SDK and WDK
+        shell: pwsh
+        run: nuget install packaging/windows/packages.config -OutputDirectory "$env:RUNNER_TEMP/wdk-packages" -Source https://api.nuget.org/v3/index.json -NonInteractive
+      - name: Compile, catalogue, and test-sign driver
+        shell: pwsh
+        run: ./packaging/windows/build-lab-driver.ps1 -Packages "$env:RUNNER_TEMP/wdk-packages" -Output "$env:RUNNER_TEMP/yogieq-lab"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yogieq-windows-x64-lab-driver
+          path: ${{ runner.temp }}/yogieq-lab/
+          if-no-files-found: error

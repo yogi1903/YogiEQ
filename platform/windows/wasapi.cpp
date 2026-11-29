@@ -95,7 +95,11 @@ Device describe(IMMDevice* device) {
     return {utf8(id),std::move(name)};
 }
 bool property(HANDLE h, uint32_t id, uint32_t generation, void* bytes, DWORD size, bool set=false) {
-    EqRequest req{{EqPropertySet,id,static_cast<ULONG>(set?KSPROPERTY_TYPE_SET:KSPROPERTY_TYPE_GET)},generation};
+    EqRequest req{};
+    req.property.Set=EqPropertySet;
+    req.property.Id=id;
+    req.property.Flags=set?KSPROPERTY_TYPE_SET:KSPROPERTY_TYPE_GET;
+    req.generation=generation;
     DWORD transferred=0;
     return DeviceIoControl(h,IOCTL_KS_PROPERTY,&req,sizeof(req),bytes,size,&transferred,nullptr) &&
         (set || transferred==size);
@@ -241,7 +245,15 @@ void Backend::run(const RouteConfig& c, Render render, void* context) noexcept {
                 }
                 try {
                     ComPtr<IMMDevice> device;
-                    if (c.device.empty()) check(e->GetDefaultAudioEndpoint(eRender,eMultimedia,&device),"No default physical output");
+                    if (c.device.empty()) {
+                        check(e->GetDefaultAudioEndpoint(eRender,eMultimedia,&device),"No default physical output");
+                        if (describe(device.Get()).id.empty()) {
+                            auto physical=devices();
+                            if (physical.empty()) throw Failure{"Waiting for a physical DAC",AUDCLNT_E_DEVICE_INVALIDATED};
+                            device.Reset();
+                            check(e->GetDevice(wide(physical.front().id).c_str(),&device),"Physical output disconnected");
+                        }
+                    }
                     else check(e->GetDevice(wide(c.device).c_str(),&device),"Selected DAC is disconnected");
                     if (describe(device.Get()).id.empty()) throw Failure{"Choose a physical DAC in Output Settings",E_INVALIDARG};
                     play(device.Get(),bridge.h,source,c,render,context);
@@ -333,7 +345,8 @@ void Backend::play(IMMDevice* dac, HANDLE bridge, const EqFormatState& source,
     if (c.prepare && !c.prepare(context,input,chosen.f,maxInput)) throw Failure{"DSP cannot prepare this route",E_FAIL};
     std::vector<BYTE> inBlock(maxInput*inStride,0), rendered((bufferFrames+factor)*outStride,0);
     DWORD queuedTarget=static_cast<DWORD>(maxInput*inStride);
-    const uint32_t generation=source.generation, firstLost=source.lostChunks;
+    uint32_t generation=source.generation;
+    const uint32_t firstLost=source.lostChunks;
     const auto queueTarget=std::min<DWORD>(524288,2*queuedTarget);
     if (source.rate) {
         EqFormatState s;
@@ -363,14 +376,31 @@ void Backend::play(IMMDevice* dac, HANDLE bridge, const EqFormatState& source,
     UINT64 oldPos=0,oldTime=0;
     double clockPpm=0;
     bool haveClock=false;
-    bool finalPacket=false;
     std::chrono::steady_clock::time_point idleSince{};
     HANDLE handles[]={stopEvent.h,event.h};
     while (!stopped()) {
         const DWORD result=WaitForMultipleObjects(2,handles,FALSE,2000);
         if (result==WAIT_OBJECT_0) return;
         if (result!=WAIT_OBJECT_0+1) throw Failure{"DAC stopped producing events",AUDCLNT_E_DEVICE_INVALIDATED};
-        if (finalPacket) {
+        EqFormatState s{};
+        if (!property(bridge,EqGetStatus,0,&s,sizeof(s))) throw Failure{"WaveRT bridge disconnected",E_HANDLE};
+        if (s.protectedContent) throw Failure{"Protected content cannot use the PCM bridge",E_ACCESSDENIED};
+        bool retire=false;
+        if (s.rate) {
+            idleSince={};
+            if (s.generation!=generation) {
+                const Format next{s.rate,static_cast<uint16_t>(s.bits),static_cast<uint16_t>(s.validBits),s.floatingPoint!=0};
+                if (next==input && s.channels==2) {
+                    generation=s.generation;
+                    prevLost=s.lostChunks;
+                } else retire=true;
+            }
+        } else if (!c.toneActive) {
+            const auto now=std::chrono::steady_clock::now();
+            if (idleSince==std::chrono::steady_clock::time_point{}) idleSince=now;
+            retire=now-idleSince>=std::chrono::seconds(c.holdSeconds);
+        }
+        if (retire && !pending) {
             // The exclusive path alternates two packets. Wait for the device to consume
             // the last submitted packet before stopping or changing its format.
             if (!c.shared) WaitForMultipleObjects(2,handles,FALSE,2000);
@@ -379,14 +409,6 @@ void Backend::play(IMMDevice* dac, HANDLE bridge, const EqFormatState& source,
                 while (!stopped(1) && SUCCEEDED(client->GetCurrentPadding(&pad)) && pad) {}
             }
             return;
-        }
-        EqFormatState s{};
-        if (!property(bridge,EqGetStatus,0,&s,sizeof(s))) throw Failure{"WaveRT bridge disconnected",E_HANDLE};
-        if (s.generation!=generation && (s.rate || c.holdSeconds<=0)) return;
-        if (s.protectedContent) throw Failure{"Protected content cannot use the PCM bridge",E_ACCESSDENIED};
-        if (generation && !s.rate) {
-            if (idleSince==std::chrono::steady_clock::time_point{}) idleSince=std::chrono::steady_clock::now();
-            if (std::chrono::steady_clock::now()-idleSince>=std::chrono::seconds(c.holdSeconds)) return;
         }
         UINT32 frames=bufferFrames;
         if (c.shared) {
@@ -399,11 +421,8 @@ void Backend::play(IMMDevice* dac, HANDLE bridge, const EqFormatState& source,
         // period is not divisible by the selected reconstruction factor.
         const size_t old=std::min<size_t>(pending,frames);
         size_t needed=frames-old;
-        size_t inputFrames=(needed+factor-1)/factor;
-        if (s.draining && s.queuedBytes/inStride <= inputFrames) {
-            inputFrames=s.queuedBytes/inStride;
-            finalPacket=true;
-        }
+        size_t inputFrames=retire?0:(needed+factor-1)/factor;
+        if (s.draining) inputFrames=std::min(inputFrames,size_t(s.queuedBytes)/inStride);
         bool available=true;
         if (inputFrames && s.rate && !property(bridge,EqGetAudio,generation,inBlock.data(),static_cast<DWORD>(inputFrames*inStride))) {
             ++glitches; available=false;
@@ -420,7 +439,6 @@ void Backend::play(IMMDevice* dac, HANDLE bridge, const EqFormatState& source,
             std::memcpy(output+old*outStride,rendered.data(),take*outStride);
             if (take<needed) std::memset(output+(old+take)*outStride,0,(needed-take)*outStride);
             pending=produced-take; offset=take;
-            if (pending) finalPacket=false;
         } else if (needed) std::memset(output+old*outStride,0,needed*outStride);
         check(out->ReleaseBuffer(frames,0),"DAC rejected PCM buffer");
         if (s.rate) {
