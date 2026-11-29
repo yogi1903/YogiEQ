@@ -12,18 +12,20 @@ namespace eq::library {
 
 class Library final : public QObject {
     Q_OBJECT
-public:
-    explicit Library(QObject* parent=nullptr);
-    explicit Library(QString dataRoot, QObject* parent=nullptr);
-    Library(QString dataRoot,QNetworkAccessManager& transport,QObject* parent=nullptr);
+  public:
+    explicit Library(QObject* parent = nullptr);
+    explicit Library(QString dataRoot, QObject* parent = nullptr);
+    Library(QString dataRoot, QNetworkAccessManager& transport, QObject* parent = nullptr);
     ~Library() override;
 
-    QVariantMap parseMeasurement(const QByteArray& bytes, QVariantMap options={}) const;
-    QVariantMap importMeasurement(const QString& path, QVariantMap options={}) const;
-    QVariantMap prepareMeasurement(QVariantMap measurement, QVariantMap options={}) const;
+    QVariantMap parseMeasurement(const QByteArray& bytes, QVariantMap options = {}) const;
+    QVariantMap importMeasurement(const QString& path, QVariantMap options = {}) const;
+    QVariantMap prepareMeasurement(QVariantMap measurement, QVariantMap options = {}) const;
     QVariantList availableTargets() const;
-    QVariantList fitParametric(const QVariantMap& measurement, const QVariantMap& target, QVariantMap options={}) const;
-    QVector<double> fitConvolution(const QVariantMap& measurement, const QVariantMap& target, double sampleRate, QVariantMap options={}) const;
+    QVariantList fitParametric(const QVariantMap& measurement, const QVariantMap& target,
+                               QVariantMap options = {}) const;
+    QVector<double> fitConvolution(const QVariantMap& measurement, const QVariantMap& target,
+                                   double sampleRate, QVariantMap options = {}) const;
     QStringList presetNames() const;
     QString deletePreset(const QString& name) const;
     QString exportApo(const QVariantMap& state) const;
@@ -36,21 +38,22 @@ public:
     QVariantList registry() const;
     QString setRegistry(const QVariantList& sources);
     void setGitHubToken(QString token);
-public slots:
+  public slots:
     void search(const QString& text);
     void selectResult(const QVariantMap& result);
-    void importTargetUrl(const QUrl& url,QVariantMap options={});
-signals:
+    void importTargetUrl(const QUrl& url, QVariantMap options = {});
+  signals:
     void resultsChanged(QVariantList results);
     void measurementReady(QVariantMap measurement);
     void targetReady(QVariantMap target);
     void errorOccurred(QString message);
-private:
+
+  private:
     struct Network;
     friend struct Network;
-    Library(QString dataRoot,QObject* parent,QNetworkAccessManager* transport);
+    Library(QString dataRoot, QObject* parent, QNetworkAccessManager* transport);
     QString root;
     std::unique_ptr<Network> network;
 };
 
-}
+} // namespace eq::library

@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumHeight: 650
     visible: true
     color: StudioTheme.background
-    font.family: Qt.platform.os === "osx" ? "Helvetica Neue" : Qt.platform.os === "windows" ? "Segoe UI" : "Roboto"
+    font.family: Qt.platform.os === "windows" ? "Segoe UI" : "Roboto"
     font.pixelSize: 13
     palette.window: StudioTheme.surface
     palette.windowText: StudioTheme.text
@@ -299,15 +299,49 @@ ApplicationWindow {
                         Item {
                             Layout.fillWidth: true
                         }
-                        Rectangle {
-                            width: 17
-                            height: 2
-                            color: StudioTheme.gold
-                        }
-                        Text {
-                            text: "EQ"
-                            color: StudioTheme.secondary
-                            font.pixelSize: 11
+                        Repeater {
+                            model: [
+                                {
+                                    label: "EQ",
+                                    color: StudioTheme.gold,
+                                    shown: true
+                                },
+                                {
+                                    label: "Original",
+                                    color: "#ada1d0",
+                                    shown: !!win.s.measurementName && !!win.s.displayOriginal
+                                },
+                                {
+                                    label: "Corrected",
+                                    color: "#8fd7c0",
+                                    shown: !!win.s.measurementName && win.s.displayMeasured !== false
+                                },
+                                {
+                                    label: "Target",
+                                    color: "#a6bbd6",
+                                    shown: !!win.s.target && win.s.target !== "None"
+                                },
+                                {
+                                    label: "Fit",
+                                    color: "#c5b0ea",
+                                    shown: graph.lines[8] && graph.lines[8].length > 0
+                                }
+                            ]
+                            delegate: RowLayout {
+                                required property var modelData
+                                visible: !!modelData.shown
+                                spacing: 4
+                                Rectangle {
+                                    width: 13
+                                    height: 2
+                                    color: modelData.color
+                                }
+                                Text {
+                                    text: modelData.label
+                                    color: StudioTheme.secondary
+                                    font.pixelSize: 11
+                                }
+                            }
                         }
                         Tool {
                             glyph: "minus"
@@ -629,7 +663,7 @@ ApplicationWindow {
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.NoWrap
-                    font.family: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
+                    font.family: Qt.platform.os === "windows" ? "Consolas" : "monospace"
                     font.pixelSize: 12
                 }
             }

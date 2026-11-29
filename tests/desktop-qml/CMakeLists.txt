@@ -1,4 +1,4 @@
-find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
 set(desktop_dir "${PROJECT_SOURCE_DIR}/apps/desktop")
 add_executable(desktop_qml_test
     desktop_qml_test.cpp

@@ -299,7 +299,7 @@ Popup {
                     id: sourceEditor
                     selectByMouse: true
                     font.pixelSize: 12
-                    font.family: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
+                    font.family: Qt.platform.os === "windows" ? "Consolas" : "monospace"
                     wrapMode: TextEdit.WrapAnywhere
                 }
             }

@@ -1,6 +1,7 @@
 name: Build Windows x64 lab driver
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     paths:
       - 'drivers/windows-wavert/**'

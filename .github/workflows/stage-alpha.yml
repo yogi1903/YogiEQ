@@ -1,0 +1,48 @@
+name: Stage personal alpha draft
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/desktop-eq']
+permissions:
+  contents: read
+concurrency:
+  group: yogieq-alpha-draft
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage alpha]')
+    uses: ./.github/workflows/build.yml
+  driver:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage alpha]')
+    uses: ./.github/workflows/windows-driver.yml
+  attach:
+    runs-on: ubuntu-24.04
+    needs: [desktop, driver]
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.1.0-alpha.1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+      - name: Verify all three packages and attach to the existing draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          mkdir assets
+          cp builds/YogiEQ-alpha-Windows-x64/*.exe builds/YogiEQ-alpha-Linux-x64/*.deb assets/
+          dpkg-deb --info assets/*.deb
+          test -s builds/yogieq-windows-x64-lab-driver/driver/LocalEqWave.sys
+          test -s builds/yogieq-windows-x64-lab-driver/driver/LocalEqWave.inf
+          test -s builds/yogieq-windows-x64-lab-driver/driver/LocalEqWave.cat
+          (cd builds/yogieq-windows-x64-lab-driver && tr -d '\r' < SHA256SUMS.txt | tr '\\' '/' | sha256sum -c -)
+          (cd builds/yogieq-windows-x64-lab-driver && zip -qr ../../assets/YogiEQ-0.1.0-alpha.1-windows-x64-lab-driver.zip .)
+          (cd assets && sha256sum *.exe *.deb *.zip > SHA256SUMS.txt)
+          gh release upload "$TAG" assets/* --clobber
+

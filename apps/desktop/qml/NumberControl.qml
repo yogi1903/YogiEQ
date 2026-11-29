@@ -160,7 +160,7 @@ ColumnLayout {
         Layout.preferredHeight: 22
         padding: 1
         font.pixelSize: 11
-        font.family: Qt.platform.os === 'osx' ? 'Menlo' : 'Consolas'
+        font.family: Qt.platform.os === 'windows' ? 'Consolas' : 'monospace'
         color: StudioTheme.text
         selectByMouse: true
         horizontalAlignment: TextInput.AlignHCenter
