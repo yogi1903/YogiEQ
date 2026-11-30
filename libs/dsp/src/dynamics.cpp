@@ -5,14 +5,21 @@
 #include <numbers>
 
 namespace eq::detail {
+namespace {
+double phaseIncrement(double frequency, unsigned rate) noexcept {
+    return 2 * std::numbers::pi * bounded(frequency, 10, rate * .495, 1000) / rate;
+}
+}
 ToneGenerator::ToneGenerator(const Tone& tone,unsigned rate)
-    :rate_(rate),fadeFrames_(std::max(1u,rate/250)) {
+    :rate_(rate),fadeFrames_(std::max(1u,rate/250)),phaseStep_(phaseIncrement(tone.frequency,rate)) {
     for(double& v:pinkRows_) {v=white(); pinkSum_+=v;}
     set(tone);
 }
 
 void ToneGenerator::set(const Tone& tone) noexcept {
-    step_=2*std::numbers::pi*bounded(tone.frequency,10,rate_*0.495,1000)/rate_;
+    const double step=phaseIncrement(tone.frequency,rate_);
+    // Glide between intermittent UI updates to suppress the audible sidebands of a pitch jump.
+    phaseStep_.set(step,rate_*6/1000);
     const double level=amplitude(bounded(tone.levelDb,-120,0,-20));
     left_.set(tone.channel==Channel::Right?0:level,fadeFrames_);
     right_.set(tone.channel==Channel::Left?0:level,fadeFrames_);
@@ -22,12 +29,12 @@ void ToneGenerator::set(const Tone& tone) noexcept {
     if(bandLimited_) {
         const double width=std::exp2(bounded(tone.bandwidthOct,1.0/12,8,1));
         const double q=std::sqrt(width)/(width-1);
-        const double alpha=std::sin(step_)/(2*q),a0=1+alpha;
+        const double alpha=std::sin(step)/(2*q),a0=1+alpha;
         // Retain the filter state across movement of the frequency control.
         bandpass_.b0=alpha/a0;
         bandpass_.b1=0;
         bandpass_.b2=-alpha/a0;
-        bandpass_.a1=-2*std::cos(step_)/a0;
+        bandpass_.a1=-2*std::cos(step)/a0;
         bandpass_.a2=(1-alpha)/a0;
     }
 }
@@ -40,9 +47,10 @@ double ToneGenerator::white() noexcept {
 void ToneGenerator::process(double& l,double& r) noexcept {
     const double sourceMix=sourceMix_.next();
     const double leftGain=left_.next(),rightGain=right_.next(),pinkMix=pinkMix_.next();
+    const double step=phaseStep_.next();
     if(sourceMix==0) return;
     double value=std::sin(phase_);
-    phase_+=step_;
+    phase_+=step;
     if(phase_>=2*std::numbers::pi) phase_-=2*std::numbers::pi;
     if(pinkMix>0) {
         auto row=std::min<int>(15,std::countr_zero(++counter_));

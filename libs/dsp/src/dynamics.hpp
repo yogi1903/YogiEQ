@@ -36,8 +36,8 @@ public:
 private:
     double white() noexcept;
     unsigned rate_,fadeFrames_;
-    double step_=0,phase_=0;
-    GainRamp sourceMix_,left_,right_,pinkMix_;
+    double phase_=0;
+    GainRamp phaseStep_,sourceMix_,left_,right_,pinkMix_;
     bool bandLimited_=false;
     Biquad bandpass_;
     std::array<double,16> pinkRows_{};

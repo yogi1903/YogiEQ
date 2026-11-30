@@ -1,4 +1,5 @@
 #include <eq/dsp.hpp>
+#include "fft.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,6 +15,41 @@ thread_local bool forbidAllocations=false;
 void require(bool result,const char* message) {
     if (!result) { std::fprintf(stderr,"%s\n",message); std::exit(1); }
 }
+
+void checkHighSweepArtifacts() {
+    constexpr unsigned rate = 48000, blockFrames = 512, window = 32768;
+    eq::Settings settings;
+    settings.tone.enabled = true;
+    settings.tone.frequency = 17700;
+    eq::Engine engine(rate, rate, blockFrames, settings);
+    const std::array<double, 2 * blockFrames> silence{};
+    std::array<double, 2 * blockFrames> result{};
+    std::vector<std::complex<double>> spectrum(window);
+    for (unsigned pass = 0; pass <= window / blockFrames; ++pass) {
+        settings.tone.frequency = pass % 2 ? 19800 : 17700;
+        forbidAllocations = true;
+        engine.setTone(settings.tone);
+        engine.process(silence, result);
+        forbidAllocations = false;
+        if (!pass)
+            continue;
+        for (unsigned i = 0; i < blockFrames; ++i) {
+            const auto at = (pass - 1) * blockFrames + i;
+            const double hann = .5 - .5 * std::cos(2 * std::numbers::pi * at / (window - 1));
+            spectrum[at] = result[2 * i] * hann;
+        }
+    }
+    eq::detail::fft(spectrum, false);
+    double lowPower = 0, signalPower = 0;
+    for (unsigned i = 0; i <= window / 2; ++i) {
+        const double power = std::norm(spectrum[i]);
+        signalPower += power;
+        if (i < 10000. * window / rate)
+            lowPower += power;
+    }
+    require(signalPower > 0 && lowPower / signalPower < 1.e-8,
+            "fast treble sweeps suppress audible low-frequency pitch-change artifacts below -80 dBc");
+}
 }
 void* operator new(std::size_t n) {
     if (forbidAllocations) std::abort();
@@ -24,6 +60,7 @@ void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p,std::size_t) noexcept { std::free(p); }
 
 int main() {
+    checkHighSweepArtifacts();
     constexpr unsigned rate=48000, frames=256;
     eq::Settings s;
     s.bands.push_back({eq::FilterType::Peak,eq::Channel::Left,1000,6.0,1.0,true});
@@ -119,8 +156,8 @@ int main() {
     std::array<double,frames*2> fixedOut{};
     sweep.process(input,output);fixed.process(input,fixedOut);
     forbidAllocations=false;
-    require(std::abs(output[0]-fixedOut[0])<1e-12 && std::abs(output[2]-fixedOut[2])>.001,
-            "changing tone frequency preserves phase");
+    require(std::abs(output[0]-fixedOut[0])<1e-12 && std::abs(output[128]-fixedOut[128])>.001,
+            "changing tone frequency preserves phase and begins the glide in the current block");
     controlTone.enabled=false;
     sweep.setTone(controlTone);
     input.fill(.2);sweep.process(input,output);
