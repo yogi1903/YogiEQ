@@ -10,7 +10,12 @@ This package contains the experimental stereo WaveRT driver and setup helper. In
        Import-Certificate -FilePath ./YogiEQ-lab.cer -CertStoreLocation Cert:/LocalMachine/TrustedPublisher
 
 3. Confirm the test OS already permits test-signed kernel drivers. Use Microsoft's test-machine preparation instructions for your hypervisor and boot policy. Retail Secure Boot policy can block test signing. The setup helper leaves boot configuration untouched.
-4. Run `./install-driver.ps1`. In Windows Sound settings, confirm **YogiEQ Virtual Output** appears under Output. In YogiEQ select your physical DAC. In an exclusive-capable media player select the virtual endpoint in WASAPI exclusive mode. Play stereo 44.1 and 48 kHz material and check the reported source rate, negotiated output rate and discontinuity count. Record the driver version, hardware, firmware, rates and test result. An endpoint that appears in Settings only establishes successful installation.
-5. To remove the device, stop the player and YogiEQ, then run `./uninstall-driver.ps1`. Restore the test VM snapshot to remove the test certificate, driver-store package and any test boot settings. On a persistent test machine remove only this artifact's certificate from Root and TrustedPublisher using its exact thumbprint, remove the matching LocalEqWave.inf OEM package with PnPUtil, and restore the original boot policy.
+4. Run the signed setup executable from the extracted folder in Administrator PowerShell. Check that its signer matches the certificate from step 2 before running it.
+
+       Get-AuthenticodeSignature .\bin\eq-device-setup.exe | Format-List Status,SignerCertificate
+       .\bin\eq-device-setup.exe install (Resolve-Path .\driver\LocalEqWave.inf).Path
+
+   The signed `install-driver.ps1` wrapper invokes the same command. In Windows Sound settings, select **YogiEQ Virtual Output** as the default to route system playback through YogiEQ. In YogiEQ select your physical DAC. For exclusive input testing, select the virtual output explicitly in a WASAPI-exclusive player. Play stereo 44.1 and 48 kHz material and check the reported source rate, negotiated output rate and discontinuity count.
+5. To remove the device, stop the player and YogiEQ, then run `.\bin\eq-device-setup.exe remove` or `./uninstall-driver.ps1`. Restore the test VM snapshot to remove the test certificate, driver-store package and any test boot settings. On a persistent test machine remove only this artifact's certificate from Root and TrustedPublisher using its exact thumbprint, remove the matching LocalEqWave.inf OEM package with PnPUtil, and restore the original boot policy.
 
 [Microsoft test-signing documentation](https://learn.microsoft.com/windows-hardware/drivers/install/the-testsigning-boot-configuration-option)

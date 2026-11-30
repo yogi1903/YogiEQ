@@ -49,11 +49,17 @@ try {
     Run "$wdk/bin/$kitVersion/x86/Inf2Cat.exe" @("/driver:$driver",'/os:10_X64','/uselocaltime')
     Run $sign @('sign','/fd','SHA256','/s','My','/sha1',$cert.Thumbprint,"$driver/LocalEqWave.cat")
     Export-Certificate -Cert $cert -FilePath "$out/YogiEQ-lab.cer" | Out-Null
-    foreach($signed in "$driver/LocalEqWave.cat","$driver/LocalEqWave.sys","$bin/eq-device-setup.exe") {
-        $signature=Get-AuthenticodeSignature $signed
-        if ($signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "Unexpected signer on $signed" }
-    }
     Copy-Item "$PSScriptRoot/install-driver.ps1","$PSScriptRoot/uninstall-driver.ps1","$source/MS-PL.txt" $out
+    $scripts=@("$out/install-driver.ps1","$out/uninstall-driver.ps1")
+    foreach($script in $scripts) {
+        Set-AuthenticodeSignature -LiteralPath $script -Certificate $cert -HashAlgorithm SHA256 | Out-Null
+    }
+    foreach($signed in (@("$driver/LocalEqWave.cat","$driver/LocalEqWave.sys","$bin/eq-device-setup.exe") + $scripts)) {
+        $signature=Get-AuthenticodeSignature $signed
+        if ($signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $signature.Status -eq 'HashMismatch') {
+            throw "Missing or invalid signature on $signed ($($signature.Status))"
+        }
+    }
     Copy-Item "$PSScriptRoot/LAB-DRIVER.md" "$out/README.md"
     $manifest=Join-Path $out 'SHA256SUMS.txt'
     $payload=@(Get-ChildItem -LiteralPath $out -Recurse -File |
