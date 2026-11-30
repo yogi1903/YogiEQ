@@ -37,7 +37,49 @@ static void require(bool ok, const char* detail) {
         std::exit(1);
     }
 }
+
+static void checkToneSweepWithUpsampling() {
+    constexpr std::size_t inputFrames = 480, outputFrames = 16 * inputFrames;
+    const eq::io::Format input{48000, 64, 64, true}, output{768000, 64, 64, true};
+    std::vector<double> samples(2 * outputFrames);
+    const eq::io::AudioBlock block{nullptr, samples.data(), inputFrames, input, output, outputFrames};
+    Processor processor;
+    auto state = studio::defaults();
+    state["upsampleTier"] = "Performance";
+    state["tone"] = true;
+    state["toneFrequency"] = 1000;
+    processor.setState(state, {});
+    require(Processor::prepare(&processor, input, output, inputFrames), "prepare upsampled tone");
+
+    auto checkPitch = [&](double hertz, const char* detail) {
+        onAudioThread = true;
+        Processor::render(&processor, block);
+        onAudioThread = false;
+        // Count crossings in the second half of a single 10 ms output block.
+        unsigned crossings = 0;
+        for (std::size_t i = outputFrames / 2 + 1; i < outputFrames; ++i)
+            crossings += samples[2 * i - 2] <= 0 && samples[2 * i] > 0;
+        require(std::abs(double(crossings) - hertz * .005) <= 1, detail);
+    };
+    checkPitch(1000, "upsampled tone is audible in its first 10 ms block");
+    state["toneFrequency"] = 3000;
+    processor.setState(state, {});
+    checkPitch(3000, "upsampled frequency edit reaches the very next output block");
+    auto stats = processor.telemetry();
+    require(stats["outputRate"].toUInt() == output.rate && stats["latencyFrames"].toDouble() < output.rate * .001,
+            "tone mode retains the output rate with sub-millisecond filter delay");
+
+    state["tone"] = false;
+    processor.setState(state, {});
+    require(Processor::prepare(&processor, input, output, inputFrames), "prepare music after tone stops");
+    Processor::render(&processor, block);
+    stats = processor.telemetry();
+    require(stats["outputRate"].toUInt() == output.rate && stats["latencyFrames"].toDouble() > output.rate,
+            "stopping the tone restores the selected long reconstruction filter");
+}
+
 int main() {
+    checkToneSweepWithUpsampling();
     {
         Processor analyzer;
         eq::io::Format fmt{48000, 64, 64, true};

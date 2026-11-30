@@ -43,16 +43,25 @@ Live controls(const QVariantMap& map) {
             cfg.tone,
             map.value("spectrumEnabled", true).toBool()};
 }
+bool useShortToneFilter(const QVariantMap& state, eq::Quality quality) {
+    return state.value("tone").toBool() && !state.value("bypass").toBool() &&
+           (quality == eq::Quality::Performance || quality == eq::Quality::Ultimate);
+}
+eq::Quality reconstructionQuality(const QVariantMap& state) {
+    const auto selected = studio::quality(state.value("upsampleTier").toString());
+    // Preserve the DAC rate and the EQ while avoiding seconds of FIR group delay during a sweep.
+    return useShortToneFilter(state, selected) ? eq::Quality::LowLatency : selected;
+}
 QVariantMap graphKey(const QVariantMap& map, bool active) {
     QVariantMap key;
     for (const char* s : {"bands", "trimDb", "tiltDbOct", "excludeMidrange", "convolution", "irSwap",
                           "irPath", "irExtend", "irLong"})
         if (map.contains(s))
             key.insert(s, map.value(s));
-    if (active)
-        for (const char* s : {"ahr", "upsampleTier"})
-            if (map.contains(s))
-                key.insert(s, map.value(s));
+    if (active) {
+        key.insert("ahr", map.value("ahr", false));
+        key.insert("reconstructionQuality", static_cast<int>(reconstructionQuality(map)));
+    }
     return key;
 }
 struct Asset {
@@ -310,8 +319,7 @@ struct Processor::Impl {
                 auto activeBranch = branch(a, r.input.rate, activeAsset);
                 auto referenceBranch = branch(b, r.input.rate, referenceAsset);
                 prepared = std::make_shared<Graph>(r, activeBranch, referenceBranch,
-                                                   studio::quality(a.value("upsampleTier").toString()),
-                                                   previous.get());
+                                                   reconstructionQuality(a), previous.get());
             } catch (const std::exception& ex) {
                 failure = QString::fromUtf8(ex.what());
             }
@@ -526,6 +534,8 @@ QVariantMap Processor::telemetry() {
             {"frames", qulonglong(p.frameCount.load())},
             {"inputRate", p.route.input.rate},
             {"outputRate", p.route.output.rate},
+            {"toneLowDelay", p.route.input.rate != p.route.output.rate &&
+                                 useShortToneFilter(p.active, studio::quality(p.active.value("upsampleTier").toString()))},
             {"exclusiveInput", p.sourceExclusive.load()},
             {"exclusiveOutput", p.sinkExclusive.load()},
             {"error", p.error},

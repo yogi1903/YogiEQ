@@ -547,6 +547,10 @@ Popup {
                         font.pixelSize: 10
                         text: panel.s.upsamplingInfo || "Approximate filter delay at 768 kHz."
                     }
+                    Note {
+                        visible: !!panel.s.toneLowDelay
+                        text: "The tone generator temporarily uses the low-latency filter at the same output rate."
+                    }
                     PanelKit.Button {
                         text: "Turn off"
                         visible: panel.moreQuality && !!panel.s.upsampleTier && panel.s.upsampleTier !== "Off"

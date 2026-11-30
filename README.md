@@ -66,6 +66,8 @@ Bypass ignores EQ, convolution, tilt, volume, automatic headroom, tone and resam
 
 Whole-device latency also includes the transport, device buffers, convolution and headroom lookahead. Ultra's worst callback in a synthetic Linux run exceeded a 128-frame deadline. Qualify the selected buffer and machine before using this tier live.
 
+While the test tone runs, Performance and Ultra temporarily use the Low delay filter at the same output rate. This keeps the frequency sweep responsive. Stop the tone to resume using the selected filter.
+
 ## Local data and public sources
 
 The measurement search waits 275 ms and queries enabled lightweight indexes. Selecting a result fetches its curve. The registry supports Squig.link measurers and GitHub repositories. An optional GitHub token stays in memory for the current session. The local library caches recently used curves and pins saved-preset measurements. Native JSON exports containing impulse responses have a sibling assets directory. Keep it alongside the JSON when moving presets. Equalizer APO / Peace export represents compatible parametric bands and preamp.
