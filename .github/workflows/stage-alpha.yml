@@ -1,0 +1,100 @@
+name: Stage personal alpha draft
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/desktop-eq']
+permissions:
+  contents: read
+concurrency:
+  group: yogieq-alpha-draft
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage alpha]')
+    uses: ./.github/workflows/build.yml
+  driver:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage alpha]')
+    uses: ./.github/workflows/windows-driver.yml
+  attach:
+    runs-on: ubuntu-24.04
+    needs: [desktop, driver]
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.1.0-alpha.1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+      - name: Verify all three packages and attach to the existing draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          mkdir assets
+          cp builds/YogiEQ-alpha-Windows-x64/*.exe assets/
+          cp builds/YogiEQ-alpha-Linux-x64/*.deb assets/YogiEQ-0.1.0-alpha.1-ubuntu-24.04-amd64.deb
+          dpkg-deb --info assets/*.deb
+          python3 - <<'VERIFY'
+          import hashlib
+          import pathlib
+          import re
+          import zipfile
+
+          def portable_path(name):
+              name = name.replace("\\", "/")
+              if pathlib.PureWindowsPath(name).drive or any(part in {"", ".", ".."} for part in name.split("/")):
+                  raise ValueError(f"Invalid artifact path {name!r}")
+              return pathlib.PurePosixPath(name)
+
+          folder = pathlib.Path("builds/yogieq-windows-x64-lab-driver")
+          entries = [(portable_path(p.relative_to(folder).as_posix()), p)
+                     for p in folder.rglob("*") if p.is_file()]
+          manifests = [(name, p) for name, p in entries if name.name.casefold() == "sha256sums.txt"]
+          if len(manifests) != 1:
+              raise ValueError(f"Expected one driver manifest, found {manifests}")
+          manifest_name, manifest = manifests[0]
+          files = {}
+          for name, path in entries:
+              name = name.relative_to(manifest_name.parent).as_posix()
+              key = name.casefold()
+              if key in files or path.is_symlink():
+                  raise ValueError(f"Ambiguous artifact path {name}")
+              files[key] = (name, path)
+
+          required = {"driver/localeqwave.sys", "driver/localeqwave.inf", "driver/localeqwave.cat",
+                      "bin/eq-device-setup.exe", "yogieq-lab.cer", "install-driver.ps1",
+                      "uninstall-driver.ps1", "readme.md", "ms-pl.txt"}
+          if missing := required - files.keys():
+              raise ValueError(f"Missing driver package files {sorted(missing)}. Found {sorted(files)}")
+          del files["sha256sums.txt"]
+          verified = {}
+          for row in manifest.read_text(encoding="utf-8-sig").splitlines():
+              match = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+(.+)", row)
+              if not match:
+                  raise ValueError(f"Malformed driver manifest line {row!r}")
+              expected, name = match.groups()
+              key = portable_path(name).as_posix().casefold()
+              if key in verified or key not in files:
+                  raise ValueError(f"Duplicate or unknown driver manifest entry {name}")
+              arcname, path = files[key]
+              if not path.stat().st_size or hashlib.sha256(path.read_bytes()).hexdigest() != expected.lower():
+                  raise ValueError(f"Empty or corrupt driver package file {name}")
+              verified[key] = f"{expected.lower()}  {arcname}\n"
+          if unsigned := files.keys() - verified.keys():
+              raise ValueError(f"Driver files missing from checksum manifest: {sorted(unsigned)}")
+
+          output = "assets/YogiEQ-0.1.0-alpha.1-windows-x64-lab-driver.zip"
+          with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+              for key in sorted(files):
+                  arcname, path = files[key]
+                  archive.write(path, arcname)
+              archive.writestr("SHA256SUMS.txt", "".join(verified[key] for key in sorted(verified)))
+          print(f"Verified and packed {len(verified)} driver files.")
+          VERIFY
+          (cd assets && sha256sum *.exe *.deb *.zip > SHA256SUMS.txt)
+          gh release upload "$TAG" assets/* --clobber

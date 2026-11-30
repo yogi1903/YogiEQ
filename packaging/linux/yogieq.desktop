@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YogiEQ
+Comment=Equalize stereo playback through a selected audio device
+Exec=YogiEQ
+Icon=multimedia-volume-control
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=EQ;ALSA;PipeWire;DSP;

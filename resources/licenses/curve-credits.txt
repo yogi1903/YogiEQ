@@ -1,0 +1,16 @@
+B&K 5128 diffuse-field calibration and Harman 2018 5128 approximation
+Gabriele Ravizza, Julián Villegas, Christer P. Volk and Tore Stegenborg-Andersen (2023). Preference ratings and 32 magnitude frequency response curves, v1.0. DOI 10.5281/zenodo.8388242.
+Source: https://zenodo.org/records/8388242/files/MagnitudeFrequencyResponses.csv
+License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Changes: transposed the DF5128 and APHarm2018 rows into frequency/dB tables. APHarm2018 denotes the published approximation of the Harman 2018 over-ear target for the B&K 5128. The program subtracts DF5128 from APHarm2018 for display in diffuse-field coordinates. The source supplies 31 Hz through 25 kHz. Outside the validated range the calibration uses the nearest published endpoint.
+The DF tilt is an analytic −1 dB/octave reference in compensated coordinates.
+The independently derived preference envelope uses the accompanying PreferenceRatings.csv in the same CC BY 4.0 record. For each of 56 listeners, average the preference ratings by stimulus across the available programs and repeats. Select the listener's highest-rated stimulus (average ties), subtract DF5128 pointwise, and center at 1 kHz. At each frequency take the 25th and 75th percentiles across listeners; their arithmetic midpoint is the center. The resulting low/high tables carry the same CC BY 4.0 attribution. These bounds describe this particular 32-stimulus over-ear study.
+
+GRAS KEMAR with large pinnae and occluded ear simulators (headphone calibration only)
+Source recording by the Audio Experience Design group, Imperial College London. Engel, I., Daugintis, R., Vicente, T., Hogg, A.O.T., Pauwels, J., Tournier, A.J., Picinali, L. The SONICOM HRTF Dataset, JAES 71(5), 241–253 (2023). See also The Extended SONICOM HRTF Dataset and Spatial Audio Metrics Toolbox, https://arxiv.org/abs/2507.05053
+Project: https://www.axdesign.co.uk/tools-and-devices/sonicom-hrtf-dataset
+Source object: KEMAR/KEMAR_GRAS_EarSim_LargeEars/HRTF/HRTF/48kHz/KEMAR_GRAS_EarSim_LargeEars_FreeFieldComp_48kHz.sofa
+Mirror: https://huggingface.co/datasets/sdkv2/sonicom-hrtf-dataset
+Source SHA-256: 90fdaf16c63998b0cecf0e6f2a8f68544de7d62b1f88bc771f33c46bdb704619
+The source object's global License attribute specifies CC BY-SA 3.0 Unported. The derived gras-kemar-large.csv is distributed under that same license, https://creativecommons.org/licenses/by-sa/3.0/ . It is a separately licensed data asset.
+Changes: compute a 8192-sample FFT of the 48 kHz free-field compensated responses. Average the two ears in power, average duplicate directions, and weight each direction by its spherical Voronoi solid angle. Convert mean power to dB and interpolate to 193 log-spaced frequencies from 20 Hz to 20 kHz. The limited impulse duration constrains low-frequency resolution. Product- or source-specific calibration files may override this baseline.

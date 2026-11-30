@@ -1,0 +1,109 @@
+name: Build desktop and run audio tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        if: runner.os == 'Windows'
+        with:
+          version: '6.8.3'
+          cache: true
+      - name: Install Windows zlib
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: vcpkg install zlib:x64-windows-static-md
+      - name: Configure on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake --preset desktop "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+      - name: Install Linux audio, Qt and packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ dpkg-dev pipewire-bin libpipewire-0.3-modules libspa-0.2-modules libxcb1-dev zlib1g-dev libasound2-dev qt6-base-dev qt6-declarative-dev qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qt-labs-folderlistmodel
+      - name: Configure on Linux
+        if: runner.os == 'Linux'
+        run: cmake --preset desktop
+      - run: cmake --build --preset desktop --parallel 4
+      - run: ctest --preset desktop --timeout 180
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+      - name: Check virtual sink in a private PipeWire session
+        if: runner.os == 'Linux'
+        run: drivers/linux-alsa/check-pipewire.sh build/desktop/drivers/linux-alsa/libasound_module_pcm_yogieq.so
+      - name: Stage desktop and native host
+        run: cmake --install build/desktop --prefix build/staged
+
+
+      - name: Package Linux alpha
+        if: runner.os == 'Linux'
+        run: packaging/linux/package.sh build/desktop dist '0.1.0~alpha.1'
+      - name: Verify installed Linux alpha
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./dist/*.deb alsa-utils
+          aplay -L | grep -F yogieq
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software YOGIEQ_DATA_DIR=$(mktemp -d) /usr/bin/YogiEQ --smoke-test
+      - name: Package Windows app-only alpha
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $qtBin = Split-Path -Parent (Get-Command windeployqt).Source
+          $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          ./packaging/windows/package.ps1 -BuildDirectory build/desktop -QtBin $qtBin -AppOnly -InnoCompiler $compiler -OutputDirectory dist -Version 0.1.0-alpha.1
+      - name: Launch the installed Windows alpha with its packaged Qt runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'yogieq-install'
+          $installer = (Get-ChildItem dist/*.exe -File).FullName
+          $setupLog = Join-Path $env:RUNNER_TEMP 'yogieq-setup.log'
+          $installation = Start-Process $installer -ArgumentList @('/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES',"/LOG=`"$setupLog`"","/DIR=`"$path`"") -PassThru
+          if (!$installation.WaitForExit(90000) -or $installation.ExitCode) {
+            Get-Content $setupLog -Tail 40
+            throw "Installer failed or timed out"
+          }
+          $env:Path = "$env:SystemRoot/system32;$env:SystemRoot"
+          Remove-Item Env:QML2_IMPORT_PATH,Env:QML_IMPORT_PATH,Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $env:YOGIEQ_DATA_DIR = Join-Path $env:RUNNER_TEMP 'yogieq-smoke-data'
+          $env:QT_QPA_PLATFORM = 'windows'
+          $env:QT_QUICK_BACKEND = 'software'
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $env:QT_DEBUG_PLUGINS = '1'
+          $qtLog = Join-Path $env:RUNNER_TEMP 'yogieq-launch.log'
+          $app = Start-Process "$path/bin/YogiEQ.exe" -ArgumentList '--smoke-test' -PassThru -RedirectStandardError $qtLog
+          if (!$app.WaitForExit(30000) -or $app.ExitCode) {
+            Get-ChildItem "$path/bin/platforms","$path/bin/qml" -ErrorAction Continue
+            Get-Content $qtLog -Tail 100
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+            throw "Installed desktop or audio host failed to launch"
+          }
+      - name: Keep installer for private testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: YogiEQ-alpha-${{ runner.os }}-x64
+          path: dist/*
+          if-no-files-found: error
