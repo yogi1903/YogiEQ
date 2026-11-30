@@ -24,6 +24,12 @@ For a first desktop test, install the app, select your speakers or DAC in Output
 
 **Build Windows x64 lab driver** runs on driver and packaging changes and can be dispatched on a branch without inputs. It uploads **yogieq-windows-x64-lab-driver**. The desktop app is a separate artifact from the same revision. The lab job downloads the official SDK and WDK NuGet packages pinned to 10.0.26100.6584 and uses the Visual Studio x64 compiler, KMDF 1.31 libraries, StampInf, Inf2Cat and SignTool. Each run signs the SYS and catalogue with a short-lived disposable test certificate. The package includes the public certificate, hashes, setup helper and tester instructions. Keep these artifacts on the alpha test channel.
 
+## Microsoft driver signing for standard Windows installs
+
+The same workflow uploads **yogieq-windows-x64-unsigned-signing-submission** with a separate CAB containing the driver, INF, symbols and catalogue. Use the CAB for Microsoft submission. The lab ZIP is for test-signing environments.
+
+An organization enrolled in the Microsoft Hardware Developer Program signs the CAB with its registered code-signing certificate, submits it in Partner Center, and downloads Microsoft's returned package. Use the returned INF, SYS and catalogue together in `SIGNED_DRIVER_DIR` for `package.ps1`. Verify the packaged driver on x64 Windows with normal kernel-signing policy before distributing it. [Microsoft submission instructions](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-attestation)
+
 To repeat the job from an x64 VS 2022 Developer PowerShell with PowerShell 7 and NuGet on PATH, use an empty destination directory.
 
     nuget install packaging/windows/packages.config -OutputDirectory build/wdk-packages -Source https://api.nuget.org/v3/index.json -NonInteractive

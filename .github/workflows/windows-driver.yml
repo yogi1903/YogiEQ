@@ -26,11 +26,16 @@ jobs:
       - name: Restore pinned Microsoft Windows SDK and WDK
         shell: pwsh
         run: nuget install packaging/windows/packages.config -OutputDirectory "$env:RUNNER_TEMP/wdk-packages" -Source https://api.nuget.org/v3/index.json -NonInteractive
-      - name: Compile, catalogue, and test-sign driver
+      - name: Build signing submission and test-signed lab driver
         shell: pwsh
-        run: ./packaging/windows/build-lab-driver.ps1 -Packages "$env:RUNNER_TEMP/wdk-packages" -Output "$env:RUNNER_TEMP/yogieq-lab"
+        run: ./packaging/windows/build-lab-driver.ps1 -Packages "$env:RUNNER_TEMP/wdk-packages" -Output "$env:RUNNER_TEMP/yogieq-lab" -SigningSubmissionDirectory "$env:RUNNER_TEMP/yogieq-signing"
       - uses: actions/upload-artifact@v4
         with:
           name: yogieq-windows-x64-lab-driver
           path: ${{ runner.temp }}/yogieq-lab/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yogieq-windows-x64-unsigned-signing-submission
+          path: ${{ runner.temp }}/yogieq-signing/*.cab
           if-no-files-found: error
