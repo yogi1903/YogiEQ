@@ -37,7 +37,7 @@ try {
     Run 'link.exe' (@('/NOLOGO','/DRIVER','/SUBSYSTEM:NATIVE,10.00','/MACHINE:X64','/DYNAMICBASE','/NXCOMPAT','/INTEGRITYCHECK',
                       '/ENTRY:FxDriverEntry','/NODEFAULTLIB','/OPT:REF','/OPT:ICF',"/OUT:$driver/LocalEqWave.sys")+$objects+$libs)
     Run 'cl.exe' @('/nologo','/std:c++20','/O2','/MT','/EHsc','/DUNICODE','/D_UNICODE',"/Fo$work/device-setup.obj",
-                   "/Fe$bin/eq-device-setup.exe","$PSScriptRoot/device-setup.cpp",'/link','setupapi.lib','newdev.lib','uuid.lib')
+                   "/Fe$bin/eq-device-setup.exe","$PSScriptRoot/device-setup.cpp",'/link','setupapi.lib','newdev.lib','uuid.lib','cfgmgr32.lib')
     $inf="$driver/LocalEqWave.inf"
     Copy-Item "$source/LocalEqWave.inx" $inf
     Run "$wdk/bin/$kitVersion/x64/stampinf.exe" @('-f',$inf,'-k','1.31','-a','amd64','-d','*','-v','1.0.0.0')

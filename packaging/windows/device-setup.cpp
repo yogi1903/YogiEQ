@@ -2,10 +2,13 @@
 #include <setupapi.h>
 #include <newdev.h>
 #include <devguid.h>
+#include <cfg.h>
 #include <cfgmgr32.h>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -25,12 +28,52 @@ bool matches(HDEVINFO h, SP_DEVINFO_DATA& item) {
 int error(const wchar_t* context,DWORD code=GetLastError()) {
     std::wcerr<<context<<L" (Win32 "<<code<<L")\n";return 1;
 }
+
+int verifyDriverStarted() {
+    using namespace std::chrono_literals;
+    auto deadline = std::chrono::steady_clock::now() + 2s;
+    do {
+        List current{SetupDiGetClassDevsW(&GUID_DEVCLASS_MEDIA, nullptr, nullptr, DIGCF_PRESENT)};
+        if (current.h == INVALID_HANDLE_VALUE)
+            return error(L"Driver package installed, but device status could not be checked");
+        for (DWORD i = 0;; ++i) {
+            SP_DEVINFO_DATA device{};
+            device.cbSize = sizeof(device);
+            if (!SetupDiEnumDeviceInfo(current.h, i, &device)) {
+                if (GetLastError() != ERROR_NO_MORE_ITEMS)
+                    return error(L"Driver package installed, but device enumeration failed");
+                break;
+            }
+            if (!matches(current.h, device))
+                continue;
+            ULONG flags = 0, problem = 0;
+            if (CM_Get_DevNode_Status(&flags, &problem, device.DevInst, 0) != CR_SUCCESS)
+                continue;
+            if (flags & DN_HAS_PROBLEM) {
+                std::wcerr << L"Windows registered the YogiEQ driver but could not start it (Device Manager Code "
+                           << problem << L").\n";
+                if (problem == CM_PROB_UNSIGNED_DRIVER)
+                    std::wcerr << L"Windows rejected the kernel-driver signature. Use the lab package on a Windows "
+                                  L"test-signing system or install a Microsoft-signed driver.\n";
+                return 1;
+            }
+            if (flags & DN_STARTED) {
+                std::wcout << L"YogiEQ driver started. Check Windows Sound for YogiEQ Virtual Output.\n";
+                return 0;
+            }
+        }
+        std::this_thread::sleep_for(100ms);
+    } while (std::chrono::steady_clock::now() < deadline);
+
+    std::wcerr << L"Driver package installed, but Windows has not started the YogiEQ device. Check Device Manager.\n";
+    return 1;
+}
 }
 int wmain(int argc,wchar_t* argv[]) {
     if (argc<2) { std::wcerr<<L"Use install <absolute INF path> or remove\n";return 2; }
     const bool remove=_wcsicmp(argv[1],L"remove")==0;
     if (!remove && (argc!=3 || _wcsicmp(argv[1],L"install")!=0)) return 2;
-    List installed{SetupDiGetClassDevsW(&GUID_DEVCLASS_MEDIA,nullptr,nullptr,0)};
+    List installed{SetupDiGetClassDevsW(&GUID_DEVCLASS_MEDIA,nullptr,nullptr,remove ? 0 : DIGCF_PRESENT)};
     if (installed.h==INVALID_HANDLE_VALUE) return error(L"Cannot enumerate Media devices");
     bool exists=false;
     for (DWORD i=0;;++i) {
@@ -64,6 +107,9 @@ int wmain(int argc,wchar_t* argv[]) {
         if (!exists) SetupDiCallClassInstaller(DIF_REMOVE,fresh.h,&dev);
         return error(L"Windows rejected the driver package",code);
     }
-    std::wcout<<(reboot?L"Installed. Restart Windows to load the device.\n":L"YogiEQ Virtual Output installed.\n");
-    return 0;
+    if (reboot) {
+        std::wcout << L"Driver package installed. Restart Windows to finish loading the device.\n";
+        return 0;
+    }
+    return verifyDriverStarted();
 }
